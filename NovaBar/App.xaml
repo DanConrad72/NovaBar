@@ -88,18 +88,40 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="MenuItem">
-                        <Border x:Name="Bd" Background="Transparent" CornerRadius="7" Padding="8,6,14,6">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="20"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock x:Name="Check" Text="✓" Visibility="Hidden" Foreground="#8AB4FF" FontWeight="Bold"/>
-                                <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="False"
-                                                  TextBlock.Foreground="{TemplateBinding Foreground}"/>
-                            </Grid>
-                        </Border>
+                        <Grid>
+                            <Border x:Name="Bd" Background="Transparent" CornerRadius="7" Padding="8,6,14,6">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="20"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="Check" Text="✓" Visibility="Hidden" Foreground="#8AB4FF" FontWeight="Bold"/>
+                                    <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="False"
+                                                      TextBlock.Foreground="{TemplateBinding Foreground}"/>
+                                    <!-- › on items that open a submenu (e.g. "Move to group") -->
+                                    <TextBlock x:Name="Arrow" Grid.Column="2" Text="&#xE76C;" Visibility="Collapsed"
+                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10"
+                                               Foreground="#A0A4AA" Margin="16,0,-6,0" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+                            <!-- the submenu itself: same dark, rounded look, opens to the side (flips if there's no room) -->
+                            <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="6" VerticalOffset="-6"
+                                   IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
+                                   AllowsTransparency="True" Focusable="False" PopupAnimation="None">
+                                <Border Background="#F7151619" BorderBrush="#33FFFFFF" BorderThickness="1"
+                                        CornerRadius="12" Padding="5" MinWidth="190">
+                                    <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                                </Border>
+                            </Popup>
+                        </Grid>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="Role" Value="SubmenuHeader">
+                                <Setter TargetName="Arrow" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsSubmenuOpen" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#24FFFFFF"/>
+                            </Trigger>
                             <Trigger Property="IsHighlighted" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="#24FFFFFF"/>
                             </Trigger>
