@@ -9,7 +9,7 @@ public partial class App : Application
     Mutex? _mutex;
     EventWaitHandle? _exitSignal;
     MainWindow? _main;
-    bool _cleanedUp;
+    bool _cleanedUp, _isDock;
     public static bool SafeMode { get; private set; }
     /// <summary>Dev aid: "--snapshot out.png" renders the dock to an image and exits.</summary>
     public static string? SnapshotPath { get; private set; }
@@ -94,6 +94,8 @@ public partial class App : Application
         NoNetwork = args.Contains("--no-network") || SnapshotPath != null;
         SafeMode = args.Contains("--safe") || SnapshotPath != null; // don't touch the Windows taskbar / work area
 
+        _isDock = true; // from here on this process is the (only) running dock
+
         // Software rendering: no Direct3D device = tens of MB less memory for a small, mostly static UI.
         RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
 
@@ -140,7 +142,9 @@ public partial class App : Application
 
     void Cleanup()
     {
-        if (_cleanedUp) return;
+        // Only the process running the dock owns the taskbar state. A second launch that just hands over to the
+        // running dock (Desktop icon, tray, --exit, --install…) must not "restore" the taskbar on its way out.
+        if (_cleanedUp || !_isDock) return;
         _cleanedUp = true;
         try { _main?.Cleanup(); } catch { }
         try { TaskbarHider.Restore(); } catch { }

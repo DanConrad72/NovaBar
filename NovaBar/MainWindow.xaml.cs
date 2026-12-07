@@ -110,6 +110,7 @@ public partial class MainWindow : Window
         if (App.SnapshotPath == null)
         {
             Native.SetEfficiencyMode(_cfg.EfficiencyMode);
+            _tray = new TrayIcon(_hwnd, OpenSettings, () => ShowMainMenu(null)); // in the hidden-icons tray
             Native.WTSRegisterSessionNotification(_hwnd, 0);   // lock / unlock
             var g = Native.GUID_CONSOLE_DISPLAY_STATE;
             _powerNotify = Native.RegisterPowerSettingNotification(_hwnd, ref g, 0); // screen off / on
@@ -210,6 +211,7 @@ public partial class MainWindow : Window
     }
 
     IntPtr _powerNotify;
+    TrayIcon? _tray;
     bool _locked, _screenOff;
     DispatcherTimer? _deviceTimer;
 
@@ -221,6 +223,8 @@ public partial class MainWindow : Window
         RestoreDesktopIcons();
         _frost?.Destroy(_hwnd);
         _frost = null;
+        _tray?.Remove();
+        _tray = null;
         if (_hwnd != IntPtr.Zero) Native.WTSUnRegisterSessionNotification(_hwnd);
         if (_powerNotify != IntPtr.Zero) Native.UnregisterPowerSettingNotification(_powerNotify);
         foreach (var h in _hooks) if (h != IntPtr.Zero) Native.UnhookWinEvent(h);
@@ -231,6 +235,7 @@ public partial class MainWindow : Window
 
     IntPtr WndProc(IntPtr hwnd, int msg, IntPtr w, IntPtr l, ref bool handled)
     {
+        if (_tray != null && _tray.Handle(msg, l)) { handled = true; return IntPtr.Zero; }
         if (msg == 0x0047 /* WM_WINDOWPOSCHANGED */ && _frost != null)
         {
             uint swp = (uint)Marshal.ReadInt32(l, IntPtr.Size * 2 + 16); // WINDOWPOS.flags
@@ -292,6 +297,7 @@ public partial class MainWindow : Window
                 _reservedH = -1;
                 Reposition();
                 if (_appBar != null) { _appBar.Unregister(); _appBar.Register(); _reservedH = -1; Reposition(); }
+                _tray?.Add(); // a new Explorer has an empty tray
                 UpdateChevron();
             });
         }
@@ -1576,7 +1582,8 @@ public partial class MainWindow : Window
         ShowMainMenu((FrameworkElement)s);
     }
 
-    void ShowMainMenu(FrameworkElement target)
+    /// <summary>The NovaBar menu, above <paramref name="target"/> on the dock, or at the mouse (tray icon) when null.</summary>
+    void ShowMainMenu(FrameworkElement? target)
     {
         TipPopup.IsOpen = false;
         var m = new ContextMenu();
@@ -1607,14 +1614,25 @@ public partial class MainWindow : Window
         m.Items.Add(mi);
     }
 
-    void OpenMenu(ContextMenu m, FrameworkElement target)
+    void OpenMenu(ContextMenu m, FrameworkElement? target)
     {
         HidePreview();
         TipPopup.IsOpen = false;
         SliderFlyout.IsOpen = false;
-        m.PlacementTarget = target;
-        m.Placement = PlacementMode.Top;
-        m.VerticalOffset = -8;
+        if (target != null)
+        {
+            m.PlacementTarget = target;
+            m.Placement = PlacementMode.Top;
+            m.VerticalOffset = -8;
+        }
+        else
+        {
+            // from the tray icon: open at the mouse (WPF keeps it on screen, flipping above if needed)
+            Native.GetCursorPos(out var pt);
+            m.Placement = PlacementMode.AbsolutePoint;
+            m.HorizontalOffset = pt.X / _dpi;
+            m.VerticalOffset = pt.Y / _dpi;
+        }
         Action close = () => m.IsOpen = false;
         m.Closed += (_, _) => OutsideClick.Stop(close);
         m.IsOpen = true;

@@ -330,6 +330,13 @@ internal sealed partial class DrawerWindow
             m.Items.Add(new Separator());
             AddItem(m, "Show in File Explorer", () => { Close(animate: true); Run("explorer.exe", "/select," + Q(path)); });
             AddItem(m, "Copy path", () => { try { Clipboard.SetText(path); } catch { } });
+            // Only things that live on the desktop, in the folder being browsed, or in Downloads: a favorite that
+            // points into e.g. Program Files is removed from favorites instead, never deleted.
+            if (kind is Kind.Desktop or Kind.Peek or Kind.Download || OnDesktop(path))
+            {
+                m.Items.Add(new Separator());
+                AddItem(m, "Delete", () => Delete(path));
+            }
         }
         m.PlacementTarget = el;
         m.IsOpen = true;
@@ -500,6 +507,21 @@ internal sealed partial class DrawerWindow
     static bool SamePath(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     bool IsFavorite(string p) => Cfg.DrawerFavorites.Any(f => SamePath(f, p));
     bool OnDesktop(string p) => _desktop.Any(i => SamePath(i.Path, p));
+
+    /// <summary>
+    /// Moves the item to the Recycle Bin with Windows' own engine, like pressing Delete in File Explorer: restore it
+    /// from the Recycle Bin or with Ctrl+Z in File Explorer. Windows warns first if it's too big for the Recycle Bin,
+    /// and asks for permission for icons shared by all users (Public Desktop).
+    /// </summary>
+    void Delete(string path)
+    {
+        if (IsFavorite(path))
+        {
+            Cfg.DrawerFavorites.RemoveAll(f => SamePath(f, path));
+            _main.SaveConfig();
+        }
+        RunFileOp(FO_DELETE, path + "\0", null, FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING, RefreshAfterDrop);
+    }
 
     void ToggleFavorite(string p)
     {
@@ -1160,6 +1182,15 @@ internal sealed partial class DrawerWindow
     void FileOp(bool move, List<(string from, string to)> ops, Action done)
     {
         if (ops.Count == 0) { done(); return; }
+        RunFileOp(move ? FO_MOVE : FO_COPY,
+            string.Join("\0", ops.Select(o => o.from)) + "\0",
+            string.Join("\0", ops.Select(o => o.to)) + "\0",
+            FOF_MULTIDESTFILES | FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR, done);
+    }
+
+    /// <summary>One SHFileOperation on its own STA thread; <paramref name="from"/>/<paramref name="to"/> are double-null-terminated lists.</summary>
+    void RunFileOp(uint func, string from, string? to, ushort flags, Action done)
+    {
         IntPtr owner = _hwnd;
         _fileOps++;
         Action finish = () =>
@@ -1174,17 +1205,14 @@ internal sealed partial class DrawerWindow
             {
                 var op = new SHFILEOPSTRUCT
                 {
-                    hwnd = owner, wFunc = move ? FO_MOVE : FO_COPY,
-                    pFrom = string.Join("\0", ops.Select(o => o.from)) + "\0",
-                    pTo = string.Join("\0", ops.Select(o => o.to)) + "\0",
-                    fFlags = FOF_MULTIDESTFILES | FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR,
+                    hwnd = owner, wFunc = func, pFrom = from, pTo = to, fFlags = flags,
                 };
                 int r = SHFileOperation(ref op);
-                if (r != 0 && !op.fAnyOperationsAborted) App.Log($"drawer drop: file operation failed ({r:X})");
+                if (r != 0 && !op.fAnyOperationsAborted) App.Log($"drawer: file operation {func} failed ({r:X})");
             }
-            catch (Exception ex) { App.Log("drawer drop: " + ex.Message); }
+            catch (Exception ex) { App.Log("drawer: file operation: " + ex.Message); }
             Dispatcher.BeginInvoke(finish);
-        }) { IsBackground = true, Name = "NovaBar file drop" };
+        }) { IsBackground = true, Name = "NovaBar file operation" };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
     }
@@ -1194,8 +1222,9 @@ internal sealed partial class DrawerWindow
     /// <summary>Losing focus closes the drawer, except while pinned, dragging, or copying (Windows' progress window takes focus).</summary>
     bool CloseOnDeactivate => _open && !_pinned && _fileOps == 0;
 
-    const uint FO_MOVE = 1, FO_COPY = 2;
-    const ushort FOF_MULTIDESTFILES = 0x1, FOF_ALLOWUNDO = 0x40, FOF_NOCONFIRMMKDIR = 0x200;
+    const uint FO_MOVE = 1, FO_COPY = 2, FO_DELETE = 3;
+    const ushort FOF_MULTIDESTFILES = 0x1, FOF_NOCONFIRMATION = 0x10, FOF_ALLOWUNDO = 0x40, FOF_NOCONFIRMMKDIR = 0x200,
+        FOF_WANTNUKEWARNING = 0x4000;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct SHFILEOPSTRUCT
@@ -1203,7 +1232,7 @@ internal sealed partial class DrawerWindow
         public IntPtr hwnd;
         public uint wFunc;
         public string pFrom;
-        public string pTo;
+        public string? pTo;
         public ushort fFlags;
         public bool fAnyOperationsAborted;
         public IntPtr hNameMappings;

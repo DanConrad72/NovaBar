@@ -28,6 +28,7 @@ internal static class Native
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+    [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT pt);
 
     [StructLayout(LayoutKind.Sequential)]
     public struct APPBARDATA
