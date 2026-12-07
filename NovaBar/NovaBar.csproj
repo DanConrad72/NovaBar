@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- Plain Windows target: "now playing" talks to the system media controls over COM (MediaWatcher.cs),
+         so the 24 MB Windows SDK projection isn't bundled or loaded -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>NovaBar</AssemblyName>
+    <RootNamespace>NovaBar</RootNamespace>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+
+    <!-- Low-memory runtime settings -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+    <!-- Use the precompiled (ReadyToRun) code as-is: no background re-compiling, no extra JIT memory -->
+    <TieredCompilation>false</TieredCompilation>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Precompiled code = far less JIT memory at runtime -->
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <DebugType>none</DebugType>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <!-- One NovaBar.exe instead of a folder of DLLs -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <Product>NovaBar</Product>
+    <AssemblyTitle>NovaBar</AssemblyTitle>
+    <Description>NovaBar smart dock</Description>
+    <Version>1.0.0</Version>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="app.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Ask the GC to compact aggressively and keep the heap small -->
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />
+    <!-- Dates/numbers through Windows' own NLS: same results for every language, without loading ICU -->
+    <RuntimeHostConfigurationOption Include="System.Globalization.UseNls" Value="true" />
+  </ItemGroup>
+
+</Project>

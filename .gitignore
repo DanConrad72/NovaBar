@@ -1,0 +1,21 @@
+# Build output (contains absolute paths from the build machine)
+bin/
+obj/
+*.user
+.vs/
+.vscode/
+
+# Release files: the exe and zip go to GitHub Releases, not into the repo
+dist/*
+!dist/README.txt
+*.zip
+*.exe
+
+# Never commit secrets or local app data
+.credentials.json
+.env
+*.pfx
+*.snk
+error.log
+config.json
+notes.txt

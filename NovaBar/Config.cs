@@ -1,0 +1,218 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace NovaBar;
+
+public sealed class PinnedApp
+{
+    public string Path { get; set; } = "";
+    public string? Args { get; set; }
+    public string? Name { get; set; }
+}
+
+public sealed class EventItem
+{
+    public string Title { get; set; } = "";
+    /// <summary>"15:10" or "3:10 PM".</summary>
+    public string Time { get; set; } = "";
+    /// <summary>e.g. ["Mon","Wed"], "weekdays", "weekends". Empty/null = every day. Ignored when Date is set.</summary>
+    public List<string>? Days { get; set; }
+    /// <summary>Optional one-off date, "2026-12-24".</summary>
+    public string? Date { get; set; }
+}
+
+public sealed class WidgetEntry
+{
+    public string Id { get; set; } = "";
+    public bool Visible { get; set; } = true;
+}
+
+public sealed class Config
+{
+    public static readonly (string Id, string Label)[] AllWidgets =
+    {
+        ("launcher", "Start button"),
+        ("ai", "Claude usage"),
+        ("system", "System monitor"),
+        ("apps", "Apps"),
+        ("media", "Now playing"),
+        ("schedule", "Schedule"),
+        ("battery", "Battery"),
+        ("quick", "Wi-Fi · Bluetooth · Volume"),
+        ("tray", "Tray button"),
+        ("clock", "Clock"),
+    };
+
+    public static readonly string[] AccentPresets = { "#7FB2FF", "#B48CFF", "#FF7AB6", "#FFA94D", "#5BE49B", "#F4F5F6" };
+
+    // layout & content
+    public List<WidgetEntry> Widgets { get; set; } = new();
+    public List<PinnedApp> Pinned { get; set; } = new();
+    public List<EventItem> Events { get; set; } = new();
+
+    // appearance
+    /// <summary>Dock background opacity, 0.15 (very see-through) … 1 (solid).</summary>
+    public double BackgroundOpacity { get; set; } = 0.55;
+    public bool Blur { get; set; } = true;
+    public double Scale { get; set; } = 1.0;
+    public double CornerRadius { get; set; } = 22;
+    public string AccentColor { get; set; } = "#7FB2FF";
+
+    // behavior
+    public bool HideWindowsTaskbar { get; set; } = true;
+    public bool ReserveScreenSpace { get; set; } = true;
+    public bool SmartAlerts { get; set; } = true;
+    public bool Use24HourClock { get; set; } = false;
+    /// <summary>Windows Efficiency mode + low priority, so NovaBar never competes with games/apps.</summary>
+    public bool EfficiencyMode { get; set; } = true;
+
+    // desktop icons
+    /// <summary>Tidy desktop lines the groups up from the right edge instead of the left.</summary>
+    public bool DesktopRightSide { get; set; }
+    /// <summary>Re-tidy automatically when icons are added to / removed from the desktop.</summary>
+    public bool DesktopAutoTidy { get; set; }
+
+    // desktop drawer (side tray with the desktop icons)
+    public bool DrawerEnabled { get; set; } = true;
+    public bool DrawerRightSide { get; set; }
+    /// <summary>Where the tab sits along the screen edge: 0 = top, 1 = bottom.</summary>
+    public double DrawerTabY { get; set; } = 0.3;
+    /// <summary>Turns off Explorer's normal desktop icons while the drawer holds them (restored when NovaBar exits).</summary>
+    public bool DrawerHideDesktopIcons { get; set; } = true;
+    /// <summary>Pinned to the top of the drawer: desktop items or any file/folder.</summary>
+    public List<string> DrawerFavorites { get; set; } = new();
+    /// <summary>Groups you made, shown before the automatic ones.</summary>
+    public List<string> DrawerCustomGroups { get; set; } = new();
+    /// <summary>Icons you moved to another group: path → group.</summary>
+    public Dictionary<string, string> DrawerGroupOf { get; set; } = new();
+    /// <summary>Your names for the automatic groups: built-in name → your name.</summary>
+    public Dictionary<string, string> DrawerRenames { get; set; } = new();
+    /// <summary>Folded drawer sections.</summary>
+    public List<string> DrawerCollapsed { get; set; } = new();
+    public bool DrawerNotesOpen { get; set; } = true;
+
+    // Claude usage
+    /// <summary>Background refresh; NovaBar also refreshes right away while Claude Code is being used.</summary>
+    public int AiRefreshMinutes { get; set; } = 1;
+    /// <summary>Settings format version, for one-time upgrades of old defaults.</summary>
+    public int Version { get; set; }
+    /// <summary>Optional: folder holding Claude Code's .credentials.json (default %USERPROFILE%\.claude).</summary>
+    public string? ClaudeConfigDir { get; set; }
+
+    // weather (free open-meteo.com API, only used when both are set)
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public string TemperatureUnit { get; set; } = "celsius";
+
+    [JsonIgnore] public static string Dir { get; } =
+        System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NovaBar");
+    [JsonIgnore] public static string FilePath => System.IO.Path.Combine(Dir, "config.json");
+
+    public bool IsVisible(string id) => Widgets.FirstOrDefault(w => w.Id == id)?.Visible ?? true;
+
+    /// <summary>Makes sure every widget appears exactly once, in a sensible order.</summary>
+    public void Normalize()
+    {
+        var known = AllWidgets.Select(w => w.Id).ToHashSet();
+        var seen = new HashSet<string>();
+        Widgets = Widgets.Where(w => known.Contains(w.Id) && seen.Add(w.Id)).ToList();
+        for (int i = 0; i < AllWidgets.Length; i++)
+        {
+            var id = AllWidgets[i].Id;
+            if (seen.Contains(id)) continue;
+            // insert near its default position
+            int at = Math.Min(i, Widgets.Count);
+            Widgets.Insert(at, new WidgetEntry { Id = id, Visible = true });
+            seen.Add(id);
+        }
+        BackgroundOpacity = Math.Clamp(BackgroundOpacity, 0.15, 1);
+        Scale = Math.Clamp(Scale, 0.75, 1.4);
+        CornerRadius = Math.Clamp(CornerRadius, 6, 30);
+        if (Version < 2)
+        {
+            if (AiRefreshMinutes == 5) AiRefreshMinutes = 1; // old default → near real time
+            Version = 2;
+        }
+        AiRefreshMinutes = Math.Clamp(AiRefreshMinutes, 1, 60);
+        DrawerFavorites ??= new();
+        DrawerCustomGroups ??= new();
+        DrawerGroupOf ??= new();
+        DrawerRenames ??= new();
+        DrawerCollapsed ??= new();
+    }
+
+    public static Config Load()
+    {
+        Config? cfg = null;
+        try
+        {
+            if (File.Exists(FilePath))
+                cfg = JsonSerializer.Deserialize(File.ReadAllText(FilePath), ConfigJson.Default.Config);
+        }
+        catch (Exception ex) { App.Log("config load: " + ex.Message); }
+
+        if (cfg == null)
+        {
+            cfg = CreateDefault();
+            cfg.Normalize();
+            cfg.Save();
+        }
+        int version = cfg.Version;
+        cfg.Normalize();
+        if (cfg.Version != version) cfg.Save(); // remember one-time upgrades
+        return cfg;
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Dir);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, ConfigJson.Default.Config));
+        }
+        catch (Exception ex) { App.Log("config save: " + ex.Message); }
+    }
+
+    static Config CreateDefault()
+    {
+        var c = new Config();
+        string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+        string[] candidates =
+        {
+            System.IO.Path.Combine(win, "explorer.exe"),
+            System.IO.Path.Combine(pf, @"Google\Chrome\Application\chrome.exe"),
+            System.IO.Path.Combine(local, @"Google\Chrome\Application\chrome.exe"),
+            System.IO.Path.Combine(pf86, @"Microsoft\Edge\Application\msedge.exe"),
+            System.IO.Path.Combine(local, @"Programs\Microsoft VS Code\Code.exe"),
+            System.IO.Path.Combine(pf, @"Microsoft VS Code\Code.exe"),
+            System.IO.Path.Combine(local, @"Programs\cursor\Cursor.exe"),
+            System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Telegram Desktop\Telegram.exe"),
+            System.IO.Path.Combine(pf86, @"Steam\steam.exe"),
+        };
+        bool haveBrowser = false;
+        foreach (var p in candidates)
+        {
+            if (!File.Exists(p)) continue;
+            bool isBrowser = p.EndsWith("chrome.exe", StringComparison.OrdinalIgnoreCase) || p.EndsWith("msedge.exe", StringComparison.OrdinalIgnoreCase);
+            if (isBrowser && haveBrowser) continue;
+            haveBrowser |= isBrowser;
+            c.Pinned.Add(new PinnedApp { Path = p });
+        }
+        c.Events.Add(new EventItem { Title = "Stretch & water break", Time = "15:00" });
+        // The Claude usage widget only means something to Claude Code users: start with it hidden elsewhere
+        // (only checks that the folder exists; it can be turned on in Customize → Layout).
+        string claudeDir = System.IO.Path.GetDirectoryName(ClaudeUsage.CredentialsPath(null))!;
+        if (!Directory.Exists(claudeDir)) c.Widgets.Add(new WidgetEntry { Id = "ai", Visible = false });
+        return c;
+    }
+}
+
+[JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, ReadCommentHandling = JsonCommentHandling.Skip,
+    AllowTrailingCommas = true)]
+[JsonSerializable(typeof(Config))]
+internal partial class ConfigJson : JsonSerializerContext { }

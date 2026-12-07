@@ -1,0 +1,113 @@
+# NovaBar: a lightweight smart dock for Windows
+
+## Install
+NovaBar is installed in `%LOCALAPPDATA%\Programs\NovaBar`, and no admin rights are needed. It has:
+- a **NovaBar** icon on the Desktop and in the Start menu. Click it to open **Customize**; if the dock isn't running, it starts first.
+- automatic start the moment you sign in (a per-user Task Scheduler logon task, so it doesn't wait behind other startup apps). Turn this off in Customize → Behavior.
+- an entry in **Settings → Apps → Installed apps**, so you can uninstall it like any app. There's also a button in Customize.
+
+## Sharing NovaBar
+Send people `dist\NovaBar.exe` (about 1.2 MB), or `NovaBar.zip`, which also holds a short read-me for them. When they double-click it, NovaBar offers to install itself; *No* just runs it without installing.
+- **None of your data is in it.** Your settings, pinned apps, schedule, drawer groups, favorites and notes live in *your* `%APPDATA%\NovaBar` folder, never in the exe. Each person starts fresh: pinned apps are picked from the apps on their own PC, and the Claude usage widget starts hidden unless they use Claude Code.
+- They need the free **.NET 10 Desktop Runtime**. If it's missing, Windows says so and links to the download.
+- The exe isn't code-signed, so Windows SmartScreen may warn the first time: **More info → Run anyway**.
+- Running a newer `NovaBar.exe` on a PC that already has NovaBar offers to update it; settings are kept.
+
+## Using it
+| Element | Left-click | Right-click |
+|---|---|---|
+| ✦ launcher | Start menu | NovaBar menu: **Customize dock…**, blur, exit |
+| Claude usage widget | refresh now | |
+| CPU / RAM widget | Task Manager | |
+| App icon | open / focus / minimize; with 2+ windows, live previews let you choose one | window list, pin/unpin, close |
+| App icon (hover) | live previews of its windows, like the Windows taskbar. Click one to switch, × or middle-click to close | |
+| App icon (middle-click) | new window | |
+| Wi-Fi / Bluetooth icons | Windows Quick Settings | network, Bluetooth and sound settings |
+| Now playing: art / title | bring the playing app to the front | |
+| Now playing: ⏮ ⏯ ⏭ | previous / play-pause / next | |
+| Brightness / volume icons | brightness + volume sliders (scroll on them to adjust) | |
+| Schedule | edit events | |
+| ⌃ chevron | open the hidden tray icons (apps running in the background); hides again when you're done | NovaBar menu |
+| Clock | Windows calendar + notifications (Win+N) | |
+
+**Drag to rearrange:** drag any app or widget along the dock. Dropping a running app among your pinned apps pins it at that spot. The order is saved automatically.
+
+**Brightness** works over DDC/CI, the same channel your monitor's buttons use. If your monitor has a "DDC/CI" option in its on-screen menu, it must be on.
+
+Smart alerts pop up above the dock when RAM stays above 90%, CPU stays pinned, the battery drops to 20% or lower, or an event starts within 10 minutes.
+
+## Claude usage (session and weekly limits)
+The widget shows your 5-hour **session** limit (with a countdown to reset) and your **weekly** limit (with the reset day). These are the same numbers Claude Code's `/usage` command shows.
+- It uses the login Claude Code already saved on this PC (`%USERPROFILE%\.claude\.credentials.json`). Sign in to Claude Code with your Claude account once and it works.
+- The token is only sent to `api.anthropic.com`. NovaBar never changes or refreshes the token; Claude Code handles that. If the widget says "Login expired", open Claude Code once.
+- It refreshes every minute by default (adjustable), and also right away while you're using Claude Code (at most every 30 seconds). If a refresh fails for a moment, the last numbers stay on screen. Click the widget to refresh now.
+- Alerts appear at 80% and 95% of the session limit, and at 75% and 90% of the weekly limit.
+- The usage service is an unofficial endpoint that Claude Code itself uses. If Anthropic changes it, the widget will show "Usage unavailable".
+
+## Customize
+Right-click the launcher and choose **Customize dock…**. Every change applies instantly:
+- **Appearance:** background opacity, frosted-glass blur, dock size, corner roundness, accent color.
+- **Dock layout:** show, hide and reorder every widget.
+- **Pinned apps:** add (.exe or Start-menu shortcut), reorder, remove.
+- **Claude usage:** live status and refresh interval.
+- **Schedule:** add or remove events.
+- **Desktop drawer:** a frosted-glass tray on the left or right edge of the screen with all your desktop icons, grouped (System, Development, Games, Creative, Office, Entertainment, Folders, Documents). Click the arrow tab to slide it out; click it again, press Esc or click anywhere else to slide it back. Drag the tab up/down to move it, or across the screen to switch sides. Type to search (Enter opens the first match), click a group name to fold it, drag an item out to copy or link it somewhere, right-click for Run as administrator / Show in File Explorer / Copy path. The pin button keeps it open. While it's on, the normal desktop icons are hidden (they come back when NovaBar exits, or with `--restore`). Also in the drawer:
+  - **Favorites:** right-click anything → *Add to favorites*, or drag it onto the Favorites section, to pin it to the top. Favorites can be any file, folder or app, not only desktop items.
+  - **Your own groups:** *+ New group*, or right-click an icon → *Move to group*. Drag an icon onto a group to move it there. Right-click a group name to rename it (built-in groups too) or delete one of yours (its icons go back to their usual group).
+  - **Drop files in:** drop files from anywhere onto the drawer, or onto the closed tab (it slides open), to put them on your desktop. They sort themselves into the right group; drop onto one of your own groups to put them there. Files are copied; apps and folders get a shortcut instead; hold **Shift** to move. Uses Windows' own copy engine, so you get the progress window and Ctrl+Z in File Explorer.
+  - **Folder peek:** click a folder (or a shortcut to one) to browse it inside the drawer. Back arrow, Backspace or the mouse back button go back; drop files there to copy them into that folder.
+  - **Recent downloads:** your latest 6 files from Downloads, with how long ago and how big. Click to open, drag out, or right-click → *Move to Desktop*.
+  - **Quick notes:** a small notepad at the bottom, saved automatically (to `%APPDATA%\NovaBar\notes.txt`).
+- **Desktop icons:** see which group each desktop icon belongs to, then **Tidy desktop now** to line them up in neat columns (System, Development, Games, Creative, Office, Entertainment, Internet, Other apps, Folders, Documents). Icons are only repositioned, never moved into folders, renamed or deleted. **Undo** restores the layout you had before your first tidy. Options: line up on the right side, and keep it tidy automatically when icons are added. Also in the dock's right-click menu.
+- **Behavior:** hide the Windows taskbar, reserve screen space, smart alerts, 24-hour clock, start with Windows, weather.
+
+Everything is stored in `%APPDATA%\NovaBar\config.json`. You can still edit that file by hand; changes apply when you save.
+
+```json
+"pinned": [ { "path": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" } ],
+"events": [
+  { "title": "Calculus lecture", "time": "3:10 PM", "days": ["Mon", "Wed"] },
+  { "title": "Dentist", "time": "09:30", "date": "2026-12-15" }
+],
+"latitude": 40.71, "longitude": -74.0,     // optional: weather in the clock (open-meteo.com)
+"temperatureUnit": "celsius"
+```
+`days` also accepts `"weekdays"` and `"weekends"`.
+
+## Command line
+- `NovaBar.exe --customize`: open the Customize window. This is what the Desktop and Start menu icons do.
+- `NovaBar.exe --install` / `--uninstall`: install or remove NovaBar.
+- `NovaBar.exe --exit`: close the running dock cleanly.
+- `NovaBar.exe --tidy-desktop` / `--undo-desktop`: tidy the desktop icons, or put them back.
+- `NovaBar.exe --restore`: bring the Windows taskbar back if NovaBar was killed instead of exited.
+- `NovaBar.exe --safe`: run without hiding the Windows taskbar or reserving screen space.
+- `NovaBar.exe --no-network`: no Claude usage or weather requests.
+
+## Why it uses so little RAM and storage
+- Native WPF/.NET app with no Electron and no bundled browser: a single **1.2 MB** `NovaBar.exe`.
+- *Now playing* talks to Windows' media controls directly over COM, instead of bundling and loading the 24 MB Windows SDK projection (which used to make the exe 25 MB).
+- Dates and numbers use Windows' own language support (NLS), so .NET doesn't load its separate ICU globalization library.
+- Software rendering, so no Direct3D device is created. The frosted-glass blur is drawn by Windows itself (DWM), not by NovaBar.
+- The Customize window is only created when opened, and its memory is returned when it closes.
+- ReadyToRun precompiled code, so very little JIT memory is needed.
+- Workstation GC with no background thread, set to conserve memory.
+- Event-driven window tracking (WinEvent hooks) instead of heavy polling. CPU and RAM come from kernel calls, not WMI or performance counters.
+- Unused memory is returned to the OS a few seconds after startup, a few seconds after the drawer or Customize window closes, and every 5 minutes.
+- It hides itself while a fullscreen app (game or video) is in front.
+
+- **Efficiency mode** (Windows 11's green leaf in Task Manager), below-normal priority and low memory priority: NovaBar always yields to your games and apps, and if they need RAM, NovaBar's memory is reclaimed first. You can turn this off in Customize → Behavior.
+- **Fully asleep while the screen is off or the PC is locked:** no timers run.
+- While a fullscreen game or video is in front, all UI work stops.
+- The CPU and RAM meters update every second; everything else wakes up every 2 seconds or less often. Window previews are DWM thumbnails, drawn by Windows itself, so they cost NovaBar no image memory. Window tracking reacts only to real app windows (not tooltips or menus), and Bluetooth is re-checked only when a device is plugged in or removed.
+- The dock is redrawn only when a value you can see actually changes.
+- Icons of apps that are no longer on the dock are dropped, so memory stays flat over days of uptime.
+
+Measured at idle: **about 0.2% of a single CPU core** and **about 6 MB in Task Manager** (about 10–18 MB total working set, mostly shared Windows code).
+
+**Now playing** uses Windows' media controls, the same source as the media card in Windows' volume flyout. It works with Spotify, YouTube and other sites in Chrome, Edge or Firefox, and most music and video players. The widget hides itself when nothing is playing.
+
+## Build
+```
+cd NovaBar
+dotnet publish -c Release -o ..\dist
+```
