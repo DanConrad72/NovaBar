@@ -41,7 +41,7 @@ The widget shows your 5-hour **session** limit (with a countdown to reset) and y
 - It uses the login Claude Code already saved on this PC (`%USERPROFILE%\.claude\.credentials.json`). Sign in to Claude Code with your Claude account once and it works.
 - The token is only sent to `api.anthropic.com`. NovaBar never changes or refreshes the token; Claude Code handles that. If the widget says "Login expired", open Claude Code once.
 - It refreshes every minute by default (adjustable), and also right away while you're using Claude Code (at most every 30 seconds). If a refresh fails for a moment, the last numbers stay on screen. Click the widget to refresh now.
-- Alerts appear at 80% and 95% of the session limit, and at 75% and 90% of the weekly limit.
+- One alert when you pass 80% of the session limit, and one at 75% of the weekly limit. Each shows once per limit period (even if NovaBar restarts) and comes back only after that limit resets.
 - The usage service is an unofficial endpoint that Claude Code itself uses. If Anthropic changes it, the widget will show "Usage unavailable".
 
 ## Customize

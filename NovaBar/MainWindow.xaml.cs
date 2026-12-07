@@ -46,7 +46,6 @@ public partial class MainWindow : Window
     DateTime? _ramHighSince, _cpuHighSince;
     DateTime _ramAlertAt, _cpuAlertAt, _batAlertAt;
     string _eventAlertKey = "";
-    readonly HashSet<string> _aiAlerted = new();
 
     // Claude usage
     UsageResult? _usage;
@@ -511,7 +510,6 @@ public partial class MainWindow : Window
     void TrimAll()
     {
         IconCache.Prune(_tiles.Select(t => t.ExePath));
-        if (_aiAlerted.Count > 40) _aiAlerted.Clear();
         Native.TrimMemory();
     }
 
@@ -616,23 +614,30 @@ public partial class MainWindow : Window
         return $"{(int)t.TotalHours}h {t.Minutes:00}m";
     }
 
+    /// <summary>
+    /// One alert per limit window: once the session (or weekly) alert has been shown, it doesn't come back until
+    /// that limit resets, even after NovaBar restarts. The reset time Anthropic reports can drift a little between
+    /// refreshes, so a reset within an hour of the remembered one counts as the same window.
+    /// </summary>
     void CheckAiAlerts()
     {
         if (!_cfg.SmartAlerts || _usage == null) return;
+        bool changed = false;
         void Check(UsageWindow? w, string label, int threshold)
         {
             if (w == null || w.Percent < threshold) return;
-            string key = $"{label}{threshold}{w.ResetsAt:o}";
-            if (!_aiAlerted.Add(key)) return;
+            var window = w.ResetsAt ?? DateTime.MinValue;
+            if (_cfg.AiAlerted.TryGetValue(label, out var seen) && Math.Abs((window - seen).TotalHours) < 1) return;
+            _cfg.AiAlerted[label] = window;
+            changed = true;
             string reset = w.ResetsAt is { } r
                 ? (label == "Session" ? $"resets in {Countdown(r - DateTime.Now)} ({FormatTime(r)})" : $"resets {r.ToString("ddd d", Inv)} {FormatTime(r)}")
                 : "";
             ShowToast($"Claude {label.ToLowerInvariant()}: {w.Percent:0}% of limit used", reset, "Details", OpenSettings);
         }
-        Check(_usage.Session, "Session", 95);
-        if (!_aiAlerted.Contains($"Session95{_usage.Session?.ResetsAt:o}")) Check(_usage.Session, "Session", 80);
-        Check(_usage.Weekly, "Weekly", 90);
-        if (!_aiAlerted.Contains($"Weekly90{_usage.Weekly?.ResetsAt:o}")) Check(_usage.Weekly, "Weekly", 75);
+        Check(_usage.Session, "Session", 80);
+        Check(_usage.Weekly, "Weekly", 75);
+        if (changed) SaveConfig();
     }
 
     void Ai_Click(object s, MouseButtonEventArgs e)

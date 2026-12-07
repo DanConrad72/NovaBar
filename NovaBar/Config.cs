@@ -98,6 +98,8 @@ public sealed class Config
     public int Version { get; set; }
     /// <summary>Optional: folder holding Claude Code's .credentials.json (default %USERPROFILE%\.claude).</summary>
     public string? ClaudeConfigDir { get; set; }
+    /// <summary>Usage alerts already shown: "Session"/"Weekly" → reset time of the limit window they were shown for.</summary>
+    public Dictionary<string, DateTime> AiAlerted { get; set; } = new();
 
     // weather (free open-meteo.com API, only used when both are set)
     public double? Latitude { get; set; }
@@ -139,6 +141,7 @@ public sealed class Config
         DrawerGroupOf ??= new();
         DrawerRenames ??= new();
         DrawerCollapsed ??= new();
+        AiAlerted ??= new();
     }
 
     public static Config Load()
