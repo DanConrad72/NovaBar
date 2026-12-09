@@ -1794,6 +1794,7 @@ public partial class MainWindow : Window
         bool hideIcons = on && _cfg.DrawerHideDesktopIcons;
         if (hideIcons && DesktopIconsSwitch.Visible) { DesktopIconsSwitch.Set(false); MarkIconsHidden(true); }
         else if (!hideIcons && _iconsHiddenByUs) { DesktopIconsSwitch.Set(true); MarkIconsHidden(false); }
+        _drawer?.WatchNewItems(hideIcons); // name new desktop items (Explorer's own name box is hidden with the icons)
     }
 
     /// <summary>On exit: put Explorer's desktop icons back if the drawer hid them.</summary>

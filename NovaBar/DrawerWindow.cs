@@ -37,7 +37,8 @@ internal sealed partial class DrawerWindow : Window
     /// <summary>How far the panel is from its open position (0 = open, ClosedOffset = tucked away).</summary>
     double _slideX;
     readonly TextBlock _tabGlyph, _countText, _pinGlyph;
-    readonly Border _tabHover;
+    readonly Border _tabHover, _tabFlash;
+    readonly ScaleTransform _tabGlyphScale = new();
     readonly Grid _shell = new();
     /// <summary>The panel's outline, drawn by hand so it can open up where the tab joins (no seam between them).</summary>
     readonly System.Windows.Shapes.Path _outline = new() { Stroke = LineBrush, StrokeThickness = 1, IsHitTestVisible = false };
@@ -70,8 +71,12 @@ internal sealed partial class DrawerWindow : Window
         // ── the arrow tab ──
         _tabGlyph = new TextBlock { FontFamily = Icons, FontSize = 16, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         _tabHover = new Border { Background = TabHoverBrush, Visibility = Visibility.Hidden };
+        _tabFlash = new Border { Opacity = 0, IsHitTestVisible = false };
+        _tabGlyph.RenderTransformOrigin = new Point(0.5, 0.5);
+        _tabGlyph.RenderTransform = _tabGlyphScale;
         var tabContent = new Grid();
         tabContent.Children.Add(_tabHover);
+        tabContent.Children.Add(_tabFlash);
         tabContent.Children.Add(_tabGlyph);
         _tab = new Border
         {
@@ -189,7 +194,7 @@ internal sealed partial class DrawerWindow : Window
                 return (IntPtr)3; // MA_NOACTIVATE
             });
         };
-        Closed += (_, _) => _tabWin.Close();
+        Closed += (_, _) => { WatchNewItems(false); _card?.Close(); _tabWin.Close(); };
 
         Deactivated += (_, _) => { if (CloseOnDeactivate) Close(animate: true); };
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(animate: true); };
@@ -598,5 +603,37 @@ internal static class DesktopIconsSwitch
         if (Visible == visible) return;
         var dv = DefView();
         if (dv != IntPtr.Zero) Native.SendMessageTimeout(dv, 0x0111 /* WM_COMMAND */, (IntPtr)0x7402 /* toggle desktop icons */, IntPtr.Zero, 2 /* SMTO_ABORTIFHUNG */, 1000, out _);
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr w, System.Text.StringBuilder l, uint flags, uint timeout, out IntPtr result);
+
+    static IntPtr ListView => Native.FindWindowEx(DefView(), IntPtr.Zero, "SysListView32", null);
+
+    /// <summary>
+    /// The name box Explorer opens on the desktop after "New → Folder" (and the other New items), or zero.
+    /// With the icons hidden it's invisible, which is why NovaBar shows its own (see DrawerNewItem.cs).
+    /// </summary>
+    public static IntPtr RenameBox()
+    {
+        var lv = ListView;
+        if (lv == IntPtr.Zero) return IntPtr.Zero;
+        Native.SendMessageTimeout(lv, 0x1018 /* LVM_GETEDITCONTROL */, IntPtr.Zero, IntPtr.Zero, 2 /* SMTO_ABORTIFHUNG */, 300, out var edit);
+        return edit;
+    }
+
+    /// <summary>What's typed in Explorer's name box so far (anything typed before NovaBar's card appeared).</summary>
+    public static string RenameText(IntPtr box)
+    {
+        var sb = new System.Text.StringBuilder(260);
+        SendMessageTimeout(box, 0x000D /* WM_GETTEXT */, (IntPtr)sb.Capacity, sb, 2, 300, out _);
+        return sb.ToString();
+    }
+
+    /// <summary>Closes Explorer's name box without renaming (NovaBar renames the item itself).</summary>
+    public static void CancelRename()
+    {
+        var lv = ListView;
+        if (lv != IntPtr.Zero) Native.SendMessageTimeout(lv, 0x10B3 /* LVM_CANCELEDITLABEL */, IntPtr.Zero, IntPtr.Zero, 2, 300, out _);
     }
 }
