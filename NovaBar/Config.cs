@@ -57,6 +57,10 @@ public sealed class Config
     public double Scale { get; set; } = 1.0;
     public double CornerRadius { get; set; } = 22;
     public string AccentColor { get; set; } = "#7FB2FF";
+    /// <summary>App icons grow under the mouse (their neighbours a little), and the dock widens with them.</summary>
+    public bool MagnifyApps { get; set; } = true;
+    /// <summary>How big the app icon under the mouse gets: 1.1 … 1.8 times its size.</summary>
+    public double MagnifySize { get; set; } = 1.5;
 
     // behavior
     public bool HideWindowsTaskbar { get; set; } = true;
@@ -74,6 +78,24 @@ public sealed class Config
 
     // desktop drawer (side tray with the desktop icons)
     public bool DrawerEnabled { get; set; } = true;
+    /// <summary>A tiny pixel wizard that walks along the top of the dock.</summary>
+    public bool PetEnabled { get; set; } = true;
+    /// <summary>The wizard's owl, perched on his hat.</summary>
+    public bool PetOwl { get; set; } = true;
+    /// <summary>The wizard is locked in his cage (bottom-left corner).</summary>
+    public bool PetCaged { get; set; }
+
+    /// <summary>A big clock on the desktop, over the wallpaper and under your windows.</summary>
+    public bool DesktopClock { get; set; } = true;
+    /// <summary>"top" (top centre), "center", "topleft" or "topright".</summary>
+    public string DesktopClockPosition { get; set; } = "top";
+    /// <summary>Height of the digits, in DIPs.</summary>
+    public double DesktopClockSize { get; set; } = 240;
+    public bool DesktopClockSeconds { get; set; }
+    /// <summary>"weekday" (SATURDAY / 28 MARCH, 2020. / - 10:23 PM -) or "time" (big digits with the date under them).</summary>
+    public string DesktopClockStyle { get; set; } = "weekday";
+    /// <summary>A font installed on this PC; empty means a thin font that comes with Windows.</summary>
+    public string DesktopClockFont { get; set; } = "";
     public bool DrawerRightSide { get; set; }
     /// <summary>Where the tab sits along the screen edge: 0 = top, 1 = bottom.</summary>
     public double DrawerTabY { get; set; } = 0.3;

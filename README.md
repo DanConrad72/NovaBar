@@ -22,7 +22,7 @@ Send people `dist\NovaBar.exe` (about 1.2 MB), or `NovaBar.zip`, which also hold
 | Claude usage widget | refresh now | |
 | CPU / RAM widget | Task Manager | |
 | App icon | open / focus / minimize; with 2+ windows, live previews let you choose one | window list, pin/unpin, close |
-| App icon (hover) | live previews of its windows, like the Windows taskbar. Click one to switch, × or middle-click to close | |
+| App icon (hover) | the icon grows smoothly (its neighbours a little) and the dock widens with it; live previews of its windows, like the Windows taskbar. Click one to switch, × or middle-click to close. Only app icons react to hovering: the widgets stay as they are until clicked. Turn the growing off or change how big it gets in Customize → Appearance (*Grow app icons under the mouse*, *Hover size*) | |
 | App icon (middle-click) | new window | |
 | Wi-Fi / Bluetooth icons | Windows Quick Settings | network, Bluetooth and sound settings |
 | Now playing: art / title | bring the playing app to the front | |
@@ -35,6 +35,21 @@ Send people `dist\NovaBar.exe` (about 1.2 MB), or `NovaBar.zip`, which also hold
 **Drag to rearrange:** drag any app or widget along the dock. Dropping a running app among your pinned apps pins it at that spot. The order is saved automatically.
 
 **Brightness** works over DDC/CI, the same channel your monitor's buttons use. If your monitor has a "DDC/CI" option in its on-screen menu, it must be on.
+
+**Desktop clock:** a big clock with the date sits on your desktop, over the wallpaper and under your windows (clicks go straight through it to the desktop). It comes in two styles: *Weekday* (the default: the weekday in big, widely spaced capitals, with the date and time in small spaced letters below it) and *Big time* (large thin digits with the date underneath). The font is Bahnschrift Light, which comes with Windows; type the name of any other font you have installed (for example Anurati) to use it instead. Customize → *Desktop clock* turns it on or off and sets its style, font, position (top, center, top left, top right), its size and whether it shows seconds; it follows the dock's 12/24-hour setting. It redraws once a minute (once a second with seconds on) and stays put on the desktop through *Show desktop* (Win+D).
+
+**The little wizard** is a tiny, detailed chibi pixel-art apprentice wizard (big shiny amber eyes, black hair, a teal pointed hat with a star and a purple band, a knitted teal scarf, a purple cloak with gold clasps and hem, a belt, little brown boots and a sparkly wand) who lives on top of the dock. On his own he walks around, blinks, casts sparkle spells, dances, floats in the air, spins, reads a little book (turning the pages), and yawns before taking a nap.
+- **Hover** over him: he turns to you and waves. When he's standing still he watches your mouse.
+- **Click** him: he hops and casts a spell (or wakes up if he's asleep).
+- **Drag** him anywhere, and **throw** him: let go mid-swing and he flies, bounces off the screen edges and falls back onto the dock. After a hard throw or a long fall he's dizzy for a moment, with stars circling his head.
+- **Right-click** him: cast a spell, wave, dance, float, spin, read a book, take a nap, walk the other way, send his owl off (or call it back), or hide him.
+
+**His cage** sits in the bottom-left corner of the screen, level with the dock. Drag the wizard over it (it glows) and let go, throw him into it, or right-click him → *Put him in the cage*, and the door clangs shut. Inside he paces, rattles the bars, naps, watches your mouse and waves; his owl perches on the cage's ring. Click him and he rattles the bars at you. To let him out, drag him out of the cage, double-click the cage, or right-click it → *Let him out*. NovaBar remembers if he's locked in.
+
+**His owl** is a little tawny owl that sits on the tip of his hat. It blinks and looks around, sometimes flutters up and settles back down, and every so often **flies around**: it takes off, swoops and circles above the dock near the wizard (flapping on the way up, gliding on the way down), then flies home and lands on the hat. Click it mid-flight to call it home, or right-click the wizard → *Let the owl fly around*. It also flaps its wings when he's carried, thrown or dancing, and sleeps when he naps. Click the owl and it hoots.
+- **Turn him off or on:** Customize → Behavior → *Little pixel wizard walking on the dock*, or the NovaBar menu → *Little wizard on the dock*.
+
+He hides with the dock during full-screen games and videos and stops completely while the screen is off. He costs well under 1% of one CPU core.
 
 Smart alerts pop up above the dock when RAM stays above 90%, CPU stays pinned, the battery drops to 20% or lower, or an event starts within 10 minutes.
 

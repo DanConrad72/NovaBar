@@ -38,6 +38,8 @@ public partial class SettingsWindow : Window
             v => { C.BackgroundOpacity = v / 100; Appearance(); }));
         ap.Children.Add(Toggle("Blur what's behind the dock (frosted glass)", C.Blur, v => { C.Blur = v; Appearance(); }));
         ap.Children.Add(SliderRow("Dock size", 75, 140, C.Scale * 100, "{0:0}%", v => { C.Scale = v / 100; Appearance(); }));
+        ap.Children.Add(Toggle("Grow app icons under the mouse (the dock widens with them)", C.MagnifyApps, v => { C.MagnifyApps = v; Appearance(); }));
+        ap.Children.Add(SliderRow("Hover size", 110, 180, C.MagnifySize * 100, "{0:0}%", v => { C.MagnifySize = v / 100; Appearance(); }));
         ap.Children.Add(SliderRow("Corner roundness", 6, 30, C.CornerRadius, "{0:0} px", v => { C.CornerRadius = v; Appearance(); }));
         ap.Children.Add(Row("Accent color", _accentRow));
         BuildAccent();
@@ -78,6 +80,19 @@ public partial class SettingsWindow : Window
         dr.Children.Add(Toggle("Hide the normal desktop icons while the drawer holds them (they come back when NovaBar exits)", C.DrawerHideDesktopIcons,
             v => { C.DrawerHideDesktopIcons = v; _main.SaveConfig(); _main.ApplyDrawer(); }));
 
+        // Desktop clock
+        var dk = Card("Desktop clock", "A big clock with the date, on your desktop: over the wallpaper and under your windows. Clicks go straight through it to the desktop.");
+        dk.Children.Add(Toggle("Show the big clock on the desktop", C.DesktopClock, v => { C.DesktopClock = v; _main.SaveConfig(); _main.ApplyDesktopClock(); }));
+        dk.Children.Add(Row("Style", Choice(C.DesktopClockStyle,
+            [("weekday", "Weekday"), ("time", "Big time")],
+            v => { C.DesktopClockStyle = v; _main.SaveConfig(); _main.ApplyDesktopClock(); })));
+        dk.Children.Add(Row("Font", ClockFontBox()));
+        dk.Children.Add(Row("Position", Choice(C.DesktopClockPosition,
+            [("top", "Top"), ("center", "Center"), ("topleft", "Top left"), ("topright", "Top right")],
+            v => { C.DesktopClockPosition = v; _main.SaveConfig(); _main.ApplyDesktopClock(); })));
+        dk.Children.Add(SliderRow("Size", 80, 400, C.DesktopClockSize, "{0:0} px", v => { C.DesktopClockSize = Math.Round(v); _main.SettingsChanged(); _main.ApplyDesktopClock(); }));
+        dk.Children.Add(Toggle("Show seconds", C.DesktopClockSeconds, v => { C.DesktopClockSeconds = v; _main.SaveConfig(); _main.ApplyDesktopClock(); }));
+
         // Desktop icons
         var dc = Card("Tidy desktop icons", "Prefer icons on the desktop itself? Tidy lines them up in neat columns, one group per column. Nothing is moved into folders, renamed or deleted, and Undo puts every icon back.");
         dc.Children.Add(_desktopGroups);
@@ -104,6 +119,8 @@ public partial class SettingsWindow : Window
         bc.Children.Add(Toggle("Start NovaBar with Windows", Autostart.IsEnabled, Autostart.Set));
         bc.Children.Add(Toggle("Efficiency mode (low priority, never slows down games or apps)", C.EfficiencyMode,
             v => { C.EfficiencyMode = v; Native.SetEfficiencyMode(v); _main.SettingsChanged(); }));
+        _petToggle = (CheckBox)Toggle("Little pixel wizard walking on the dock (click, drag or throw it)", C.PetEnabled, _main.SetPetEnabled);
+        bc.Children.Add(_petToggle);
         bc.Children.Add(WeatherRow());
 
         // Footer
@@ -460,6 +477,62 @@ public partial class SettingsWindow : Window
         g.Children.Add(slider);
         g.Children.Add(valueText);
         return Row(label, g);
+    }
+
+    /// <summary>The desktop clock's font: the name of any font installed on this PC (empty = the built-in thin font).</summary>
+    FrameworkElement ClockFontBox()
+    {
+        var box = new TextBox { Text = C.DesktopClockFont, MinWidth = 180, VerticalContentAlignment = VerticalAlignment.Center };
+        var hint = new TextBlock
+        {
+            Text = "Empty = Bahnschrift Light (comes with Windows). Type any font you've installed, e.g. Anurati.",
+            Foreground = Dim, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0),
+        };
+        void Apply()
+        {
+            if (box.Text.Trim() == C.DesktopClockFont) return;
+            C.DesktopClockFont = box.Text.Trim();
+            _main.SaveConfig();
+            _main.ApplyDesktopClock();
+        }
+        box.LostFocus += (_, _) => Apply();
+        box.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) Apply(); };
+        var panel = new StackPanel();
+        panel.Children.Add(box);
+        panel.Children.Add(hint);
+        return panel;
+    }
+
+    /// <summary>A row of buttons, one per option; the chosen one is filled with the accent colour.</summary>
+    FrameworkElement Choice(string current, (string value, string label)[] options, Action<string> onChange)
+    {
+        var panel = new WrapPanel();
+        var buttons = new List<(Button b, string v)>();
+        void Paint(string chosen)
+        {
+            foreach (var (b, v) in buttons)
+            {
+                if (v == chosen) b.Background = (Brush)FindResource("AccentBrush");
+                else b.ClearValue(BackgroundProperty);
+            }
+        }
+        foreach (var (value, label) in options)
+        {
+            var b = new Button { Content = label, Margin = new Thickness(0, 0, 6, 0), Padding = new Thickness(12, 5, 12, 5) };
+            b.Click += (_, _) => { Paint(value); onChange(value); };
+            buttons.Add((b, value));
+            panel.Children.Add(b);
+        }
+        Paint(options.Any(o => o.value == current) ? current : options[0].value);
+        return panel;
+    }
+
+    CheckBox? _petToggle;
+
+    /// <summary>The wizard was turned off from its own menu or the dock's: keep the checkbox in step.</summary>
+    public void RefreshPetToggle()
+    {
+        if (_petToggle != null) _petToggle.IsChecked = C.PetEnabled;
     }
 
     static FrameworkElement Toggle(string label, bool value, Action<bool> onChange)

@@ -65,6 +65,7 @@ public partial class MainWindow : Window
         _cfg = Config.Load();
         _cfgStamp = ConfigStamp();
         AppsList.ItemsSource = _tiles;
+        HookMagnify();
 
         _tick = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(TickSeconds) };
         _tick.Tick += (_, _) => OnTick();
@@ -128,7 +129,7 @@ public partial class MainWindow : Window
             (_, _) => Dispatcher.BeginInvoke(() => UpdateQuick(full: true));
         UpdateClock(DateTime.Now);
         ApplyShellMode();
-        if (App.SnapshotPath == null) { WatchShellStartup(); ApplyDesktopAutoTidy(); ApplyDrawer(); }
+        if (App.SnapshotPath == null) { WatchShellStartup(); ApplyDesktopAutoTidy(); ApplyDrawer(); ApplyDesktopClock(); Dispatcher.BeginInvoke(ApplyPet, DispatcherPriority.ApplicationIdle); }
         if (App.SnapshotPath != null)
         {
             // placeholder numbers, only for checking the layout in a rendered image
@@ -156,16 +157,21 @@ public partial class MainWindow : Window
     void SaveSnapshot()
     {
         double scale = 1.5;
-        var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(
-            (int)(ActualWidth * scale), (int)(ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
-        var bg = new DrawingVisual();
-        using (var dc = bg.RenderOpen())
-            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x5A, 0x62, 0x70)), null, new Rect(0, 0, ActualWidth, ActualHeight));
-        rtb.Render(bg);
-        rtb.Render(this);
-        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
-        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
-        using (var fs = File.Create(App.SnapshotPath!)) enc.Save(fs);
+        void RenderDock(string path)
+        {
+            var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                (int)(ActualWidth * scale), (int)(ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+            var bg = new DrawingVisual();
+            using (var dc = bg.RenderOpen())
+                dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x5A, 0x62, 0x70)), null, new Rect(0, 0, ActualWidth, ActualHeight));
+            rtb.Render(bg);
+            rtb.Render(this);
+            var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+            using var fs = File.Create(path);
+            enc.Save(fs);
+        }
+        RenderDock(App.SnapshotPath!);
 
         // also render the brightness/volume flyout
         BriRow.Visibility = Brightness.Supported ? Visibility.Visible : Visibility.Collapsed;
@@ -179,6 +185,14 @@ public partial class MainWindow : Window
         var fenc = new System.Windows.Media.Imaging.PngBitmapEncoder();
         fenc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(frt));
         using (var fs = File.Create(System.IO.Path.ChangeExtension(App.SnapshotPath!, ".flyout.png"))) fenc.Save(fs);
+
+        // and the dock with the mouse resting on the third app (icons grown)
+        if (_cfg.MagnifyApps && _tiles.Count > 0)
+        {
+            MagnifyNow(SlotW * (Math.Min(2, _tiles.Count - 1) + 0.5));
+            UpdateLayout();
+            RenderDock(System.IO.Path.ChangeExtension(App.SnapshotPath!, ".hover.png"));
+        }
         ((App)Application.Current).Quit();
     }
 
@@ -225,6 +239,10 @@ public partial class MainWindow : Window
         _frost = null;
         _tray?.Remove();
         _tray = null;
+        _pet?.Close();
+        _pet = null;
+        _deskClock?.Close();
+        _deskClock = null;
         if (_hwnd != IntPtr.Zero) Native.WTSUnRegisterSessionNotification(_hwnd);
         if (_powerNotify != IntPtr.Zero) Native.UnregisterPowerSettingNotification(_powerNotify);
         foreach (var h in _hooks) if (h != IntPtr.Zero) Native.UnhookWinEvent(h);
@@ -248,7 +266,7 @@ public partial class MainWindow : Window
             handled = true; // clicking the dock never steals focus from your app
             return (IntPtr)Native.MA_NOACTIVATE;
         }
-        if (msg == 0x007E /* WM_DISPLAYCHANGE */) Dispatcher.BeginInvoke(() => { _ = InitBrightnessAsync(); _drawer?.Relayout(); });
+        if (msg == 0x007E /* WM_DISPLAYCHANGE */) Dispatcher.BeginInvoke(() => { _ = InitBrightnessAsync(); _drawer?.Relayout(); _deskClock?.Reposition(); });
         else if (msg == 0x02B1 /* WM_WTSSESSION_CHANGE */)
         {
             int code = (int)w;
@@ -396,6 +414,8 @@ public partial class MainWindow : Window
         var shadow = _cfg.Blur ? Visibility.Collapsed : Visibility.Visible;
         Shadow1.Visibility = Shadow2.Visibility = shadow;
         Root.Margin = _cfg.Blur ? new Thickness(0) : new Thickness(14, 10, 14, 8);
+        ResetMagnify();
+        ApplyHeadroom(); // room above the dock for app icons growing under the mouse
 
         double s = _cfg.Scale;
         Root.LayoutTransform = Math.Abs(s - 1) < 0.01 ? Transform.Identity : new ScaleTransform(s, s);
@@ -435,7 +455,8 @@ public partial class MainWindow : Window
         _dpi = VisualTreeHelper.GetDpi(this).DpiScaleY;
         // A small, constant gap under the dock. Without blur the window's own margin already provides it.
         double gapDip = _cfg.Blur ? BottomGap : 0;
-        int hPx = (int)Math.Ceiling((ActualHeight + gapDip) * _dpi);
+        // the transparent room above the dock (for growing icons) is not part of the reserved space
+        int hPx = (int)Math.Ceiling((ActualHeight - _headroom + gapDip) * _dpi);
         // NovaBar hid the Windows taskbar: the dock owns the bottom of the screen, always at the same spot.
         bool ownBottom = TaskbarHider.IsHidden;
         double screenBottomDip = Native.GetSystemMetrics(1 /* SM_CYSCREEN */) / _dpi;
@@ -498,9 +519,13 @@ public partial class MainWindow : Window
             _tick.Stop();
             _statsTimer.Stop();
             _refresh.Stop();
+            _pet?.SetPaused(true);
+            _deskClock?.SetPaused(true);
             TrimAll();
             return;
         }
+        _pet?.SetPaused(false);
+        _deskClock?.SetPaused(false);
         _tick.Start();
         _statsTimer.Start();
         _lastClockKey = "";
@@ -657,6 +682,7 @@ public partial class MainWindow : Window
         if (ev == Native.EVENT_SYSTEM_FOREGROUND)
         {
             _lastFg = hwnd;
+            _deskClock?.KeepOnDesktop(); // "Show desktop" or a click on the desktop can shuffle the window stack
             UpdateActive();
             CheckFullscreen();
             ScheduleRefresh();
@@ -734,6 +760,7 @@ public partial class MainWindow : Window
         {
             if (Math.Abs(p.X - _dragStart.X) < DragThreshold && Math.Abs(p.Y - _dragStart.Y) < DragThreshold) return;
             _dragging = true;
+            ResetMagnify();
             TipPopup.IsOpen = false;
             HidePreview();
             Bar.CaptureMouse();
@@ -1302,7 +1329,7 @@ public partial class MainWindow : Window
         byte key = e.Delta > 0 ? (byte)0xAF /* VK_VOLUME_UP */ : (byte)0xAE /* VK_VOLUME_DOWN */;
         Native.TapKeys(key);
         e.Handled = true;
-        Dispatcher.BeginInvoke(() => { UpdateQuick(full: false); RefreshTipText(VolHit); }, DispatcherPriority.Background);
+        Dispatcher.BeginInvoke(() => UpdateQuick(full: false), DispatcherPriority.Background);
     }
 
     void Bri_Wheel(object s, MouseWheelEventArgs e)
@@ -1312,13 +1339,7 @@ public partial class MainWindow : Window
         int now = Brightness.Current < 0 ? 50 : Brightness.Current;
         Brightness.Set(now + (e.Delta > 0 ? 5 : -5));
         UpdateQuick(full: false);
-        RefreshTipText(BriHit);
         if (SliderFlyout.IsOpen) SyncSliders();
-    }
-
-    void RefreshTipText(FrameworkElement el)
-    {
-        if (TipPopup.IsOpen && TipPopup.PlacementTarget == el && el.Tag is string t) TipText.Text = t;
     }
 
     // ── brightness / volume flyout ──
@@ -1592,6 +1613,7 @@ public partial class MainWindow : Window
         AddCheck(m, "Hide Windows taskbar", _cfg.HideWindowsTaskbar, v => { _cfg.HideWindowsTaskbar = v; ApplyShellMode(); });
         AddCheck(m, "Blur (translucent)", _cfg.Blur, v => { _cfg.Blur = v; ApplyAppearance(); });
         AddCheck(m, "Start with Windows", Autostart.IsEnabled, Autostart.Set, save: false);
+        AddCheck(m, "Little wizard on the dock", _cfg.PetEnabled, SetPetEnabled, save: false);
         m.Items.Add(new Separator());
         AddItem(m, "Tidy desktop icons", () => ShowToast(DesktopOrganizer.Tidy(_cfg.DesktopRightSide), "Grouped by kind of app. Undo puts every icon back.", "Undo", () => ShowToast(DesktopOrganizer.Undo(), "", null, null)));
         if (DesktopOrganizer.CanUndo) AddItem(m, "Undo desktop tidy", () => ShowToast(DesktopOrganizer.Undo(), "", null, null));
@@ -1640,11 +1662,7 @@ public partial class MainWindow : Window
     }
 
     // ───────────────────────────── tooltip & toast ─────────────────────────────
-
-    void Tip_Enter(object s, MouseEventArgs e)
-    {
-        if (s is FrameworkElement fe && fe.Tag is string text) ShowTip(fe, text);
-    }
+    // (only app icons show a tooltip on hover; the widgets don't react until clicked)
 
     // ── live window previews (hover a running app) ──
     PreviewWindow? _preview;
@@ -1706,8 +1724,6 @@ public partial class MainWindow : Window
         TipPopup.IsOpen = false;
         TipPopup.IsOpen = true;
     }
-
-    void Tip_Leave(object s, MouseEventArgs e) => TipPopup.IsOpen = false;
 
     void ShowToast(string title, string sub, string? actionText, Action? action)
     {
@@ -1797,6 +1813,49 @@ public partial class MainWindow : Window
         _drawer?.WatchNewItems(hideIcons); // name new desktop items (Explorer's own name box is hidden with the icons)
     }
 
+    // ───────────────────────────── the little wizard ─────────────────────────────
+
+    DockPet? _pet;
+
+    /// <summary>The dock's rounded bar on screen, in DIPs; null while the dock is hidden (full-screen app, screen off).</summary>
+    public Rect? DockRectDip
+    {
+        get
+        {
+            if (_hwnd == IntPtr.Zero || _fsHidden || _idle || !Native.IsWindowVisible(_hwnd) || Dock.ActualWidth <= 0) return null;
+            Native.GetWindowRect(_hwnd, out var win);
+            var r = Dock.TransformToAncestor(this).TransformBounds(new Rect(0, 0, Dock.ActualWidth, Dock.ActualHeight));
+            return new Rect(win.Left / _dpi + r.Left, win.Top / _dpi + r.Top, r.Width, r.Height);
+        }
+    }
+
+    public void ApplyPet()
+    {
+        bool on = _cfg.PetEnabled && App.SnapshotPath == null && _hwnd != IntPtr.Zero;
+        if (on && _pet == null) { _pet = new DockPet(this); _pet.Start(); }
+        else if (!on && _pet != null) { _pet.Close(); _pet = null; Native.TrimMemory(); }
+    }
+
+    // ───────────────────────────── desktop clock ─────────────────────────────
+
+    DesktopClock? _deskClock;
+
+    public void ApplyDesktopClock()
+    {
+        bool on = _cfg.DesktopClock && App.SnapshotPath == null && _hwnd != IntPtr.Zero;
+        if (on && _deskClock == null) { _deskClock = new DesktopClock(this); _deskClock.Start(); }
+        else if (!on && _deskClock != null) { _deskClock.Close(); _deskClock = null; Native.TrimMemory(); }
+        else _deskClock?.ApplySettings();
+    }
+
+    public void SetPetEnabled(bool on)
+    {
+        _cfg.PetEnabled = on;
+        ApplyPet();
+        SaveConfig();
+        _settings?.RefreshPetToggle();
+    }
+
     /// <summary>On exit: put Explorer's desktop icons back if the drawer hid them.</summary>
     void RestoreDesktopIcons()
     {
@@ -1816,7 +1875,7 @@ public partial class MainWindow : Window
     {
         ApplyLayout();
         ApplyAppearance();
-        if (_hwnd != IntPtr.Zero) ApplyDrawer();
+        if (_hwnd != IntPtr.Zero) { ApplyDrawer(); ApplyPet(); ApplyDesktopClock(); }
         if (shell) ApplyShellMode();
         RefreshWindows();
         _lastClockKey = "";

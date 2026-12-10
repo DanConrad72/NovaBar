@@ -20,13 +20,9 @@
             <Setter Property="Background" Value="#10FFFFFF"/>
             <Setter Property="BorderBrush" Value="#14FFFFFF"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#22FFFFFF"/>
-                    <Setter Property="BorderBrush" Value="#2EFFFFFF"/>
-                </Trigger>
-            </Style.Triggers>
+            <!-- no hover effect: on the dock only app icons react to the mouse -->
         </Style>
+
 
         <Style x:Key="AppTileStyle" TargetType="Border" BasedOn="{StaticResource Tile}">
             <Setter Property="Width" Value="54"/>
@@ -47,12 +43,8 @@
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="CornerRadius" Value="10"/>
             <Setter Property="Padding" Value="9,0"/>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#1EFFFFFF"/>
-                </Trigger>
-            </Style.Triggers>
         </Style>
+
 
         <Style x:Key="Pill" TargetType="Border">
             <Setter Property="Background" Value="#1AFFFFFF"/>
@@ -79,11 +71,16 @@
     </Window.Resources>
 
     <Grid x:Name="Root" Margin="14,10,14,8">
+        <Grid.RowDefinitions>
+            <!-- room above the dock for app icons that grow under the mouse (see MainWindow.Magnify.cs) -->
+            <RowDefinition x:Name="HeadroomRow" Height="0"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
         <!-- cheap soft shadow (no blur effect = no per-frame cost) -->
-        <Border x:Name="Shadow1" CornerRadius="28" Margin="-7,-4,-7,-8" Background="#22000000"/>
-        <Border x:Name="Shadow2" CornerRadius="25" Margin="-3,-1,-3,-4" Background="#40000000"/>
+        <Border x:Name="Shadow1" Grid.Row="1" CornerRadius="28" Margin="-7,-4,-7,-8" Background="#22000000"/>
+        <Border x:Name="Shadow2" Grid.Row="1" CornerRadius="25" Margin="-3,-1,-3,-4" Background="#40000000"/>
 
-        <Border x:Name="Dock" CornerRadius="22" BorderThickness="1" Padding="5" Background="#F21C1D21">
+        <Border x:Name="Dock" Grid.Row="1" CornerRadius="22" BorderThickness="1" Padding="5" Background="#F21C1D21">
             <Border.BorderBrush>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                     <GradientStop Color="#40FFFFFF" Offset="0"/>
@@ -99,7 +96,7 @@
                 <Border x:Name="Launcher" Style="{StaticResource Tile}" Width="54" BorderBrush="#FFFFFFFF"
                         Tag="Start  ·  right-click for NovaBar menu"
                         MouseLeftButtonUp="Launcher_Click" MouseRightButtonUp="Menu_Click"
-                        MouseEnter="Tip_Enter" MouseLeave="Tip_Leave">
+                       >
                     <Border.Background>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                             <GradientStop Color="#FFFFFFFF" Offset="0"/>
@@ -120,7 +117,7 @@
 
                 <!-- Claude usage widget (5-hour session + weekly limit) -->
                 <Border x:Name="AiWidget" Style="{StaticResource Tile}" Padding="6,0,12,0" Tag="Claude usage"
-                        MouseLeftButtonUp="Ai_Click" MouseEnter="Tip_Enter" MouseLeave="Tip_Leave">
+                        MouseLeftButtonUp="Ai_Click">
                     <StackPanel Orientation="Horizontal">
                         <Border Width="40" Height="40" CornerRadius="11" Background="#F4F4F1">
                             <Path Width="22" Height="22" Stretch="Uniform" Fill="#D97757"
@@ -164,7 +161,7 @@
                 <!-- System monitor widget -->
                 <Border x:Name="SysWidget" Style="{StaticResource Tile}" Padding="6,0,12,0"
                         Tag="System monitor  ·  click for Task Manager"
-                        MouseLeftButtonUp="Sys_Click" MouseEnter="Tip_Enter" MouseLeave="Tip_Leave">
+                        MouseLeftButtonUp="Sys_Click">
                     <StackPanel Orientation="Horizontal">
                         <Border Width="40" Height="40" CornerRadius="11" Background="#F4F4F1">
                             <TextBlock FontFamily="{StaticResource Icons}" Text="&#xEC4A;" FontSize="19" Foreground="#141416"
@@ -232,7 +229,7 @@
                 <!-- Now playing (hidden when nothing is playing) -->
                 <Border x:Name="MediaWidget" Style="{StaticResource Tile}" Padding="6,5,5,5" Visibility="Collapsed">
                     <StackPanel Orientation="Horizontal">
-                        <Grid Background="Transparent" Cursor="Hand" MouseLeftButtonUp="Media_Open" MouseEnter="Tip_Enter" MouseLeave="Tip_Leave" x:Name="MediaInfo">
+                        <Grid Background="Transparent" Cursor="Hand" MouseLeftButtonUp="Media_Open" x:Name="MediaInfo">
                             <StackPanel Orientation="Horizontal">
                                 <Border x:Name="MediaArtBox" Width="40" Height="40" CornerRadius="10" Background="#1EFFFFFF" VerticalAlignment="Center">
                                     <TextBlock x:Name="MediaArtGlyph" FontFamily="{StaticResource Icons}" Text="&#xE8D6;" FontSize="17"
@@ -249,15 +246,15 @@
                             </StackPanel>
                         </Grid>
                         <Border x:Name="MediaPrev" Style="{StaticResource GlyphHit}" Padding="7,0" Tag="Previous"
-                                MouseLeftButtonUp="MediaPrev_Click" MouseEnter="Tip_Enter" MouseLeave="Tip_Leave">
+                                MouseLeftButtonUp="MediaPrev_Click">
                             <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE892;" FontSize="13" VerticalAlignment="Center"/>
                         </Border>
                         <Border x:Name="MediaPlay" Style="{StaticResource GlyphHit}" Padding="7,0"
-                                MouseLeftButtonUp="MediaPlay_Click" MouseEnter="Tip_Enter" MouseLeave="Tip_Leave">
+                                MouseLeftButtonUp="MediaPlay_Click">
                             <TextBlock x:Name="MediaPlayGlyph" FontFamily="{StaticResource Icons}" Text="&#xE768;" FontSize="17" VerticalAlignment="Center"/>
                         </Border>
                         <Border x:Name="MediaNext" Style="{StaticResource GlyphHit}" Padding="7,0" Tag="Next"
-                                MouseLeftButtonUp="MediaNext_Click" MouseEnter="Tip_Enter" MouseLeave="Tip_Leave">
+                                MouseLeftButtonUp="MediaNext_Click">
                             <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE893;" FontSize="13" VerticalAlignment="Center"/>
                         </Border>
                     </StackPanel>
@@ -266,7 +263,7 @@
                 <!-- Schedule widget -->
                 <Border x:Name="EventWidget" Style="{StaticResource Tile}" Padding="6,0,14,0"
                         Tag="Schedule  ·  click to edit events"
-                        MouseLeftButtonUp="Event_Click" MouseEnter="Tip_Enter" MouseLeave="Tip_Leave">
+                        MouseLeftButtonUp="Event_Click">
                     <StackPanel Orientation="Horizontal">
                         <Border Width="40" Height="40" CornerRadius="11" Background="#16FFFFFF">
                             <StackPanel VerticalAlignment="Center">
@@ -285,7 +282,7 @@
                 <!-- Battery (only on devices with a battery) -->
                 <Border x:Name="BatteryTile" Style="{StaticResource Tile}" Width="58" Visibility="Collapsed"
                         BorderBrush="#6EA8C8FF" Tag="Battery"
-                        MouseLeftButtonUp="Battery_Click" MouseEnter="Tip_Enter" MouseLeave="Tip_Leave">
+                        MouseLeftButtonUp="Battery_Click">
                     <Border.Background>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                             <GradientStop Color="#FF4A9BFF" Offset="0"/>
@@ -302,17 +299,17 @@
                 <Border x:Name="QuickWidget" Style="{StaticResource Tile}" Padding="5,5,5,5"
                         MouseRightButtonUp="Quick_RightClick" MouseWheel="Quick_Wheel">
                     <StackPanel Orientation="Horizontal">
-                        <Border x:Name="NetHit" Style="{StaticResource GlyphHit}" MouseLeftButtonUp="Quick_Click" MouseEnter="Tip_Enter" MouseLeave="Tip_Leave">
+                        <Border x:Name="NetHit" Style="{StaticResource GlyphHit}" MouseLeftButtonUp="Quick_Click">
                             <TextBlock x:Name="NetGlyph" FontFamily="{StaticResource Icons}" Text="&#xE701;" FontSize="16" VerticalAlignment="Center"/>
                         </Border>
-                        <Border x:Name="BtHit" Style="{StaticResource GlyphHit}" MouseLeftButtonUp="Quick_Click" MouseEnter="Tip_Enter" MouseLeave="Tip_Leave">
+                        <Border x:Name="BtHit" Style="{StaticResource GlyphHit}" MouseLeftButtonUp="Quick_Click">
                             <TextBlock x:Name="BtGlyph" FontFamily="{StaticResource Icons}" Text="&#xE702;" FontSize="16" VerticalAlignment="Center"/>
                         </Border>
                         <Border x:Name="BriHit" Style="{StaticResource GlyphHit}" Visibility="Collapsed"
-                                MouseLeftButtonUp="Sliders_Click" MouseWheel="Bri_Wheel" MouseEnter="Tip_Enter" MouseLeave="Tip_Leave">
+                                MouseLeftButtonUp="Sliders_Click" MouseWheel="Bri_Wheel">
                             <TextBlock x:Name="BriGlyph" FontFamily="{StaticResource Icons}" Text="&#xE706;" FontSize="16" VerticalAlignment="Center"/>
                         </Border>
-                        <Border x:Name="VolHit" Style="{StaticResource GlyphHit}" MouseLeftButtonUp="Sliders_Click" MouseEnter="Tip_Enter" MouseLeave="Tip_Leave">
+                        <Border x:Name="VolHit" Style="{StaticResource GlyphHit}" MouseLeftButtonUp="Sliders_Click">
                             <TextBlock x:Name="VolGlyph" FontFamily="{StaticResource Icons}" Text="&#xE995;" FontSize="16" VerticalAlignment="Center"/>
                         </Border>
                     </StackPanel>
@@ -321,7 +318,7 @@
                 <!-- Chevron: peek Windows taskbar (tray icons) -->
                 <Border x:Name="Chevron" Style="{StaticResource Tile}" Width="42" Tag="Show tray icons"
                         MouseLeftButtonUp="Chevron_Click" MouseRightButtonUp="Menu_Click"
-                        MouseEnter="Tip_Enter" MouseLeave="Tip_Leave">
+                       >
                     <TextBlock x:Name="ChevronGlyph" FontFamily="{StaticResource Icons}" Text="&#xE70E;" FontSize="12"
                                Foreground="#B9BCC2" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
@@ -329,7 +326,7 @@
                 <!-- Clock + date + weather -->
                 <Border x:Name="ClockWidget" Style="{StaticResource Tile}" Padding="14,0,14,0" MinWidth="188"
                         Tag="Calendar &amp; notifications"
-                        MouseLeftButtonUp="Clock_Click" MouseEnter="Tip_Enter" MouseLeave="Tip_Leave">
+                        MouseLeftButtonUp="Clock_Click">
                     <Grid VerticalAlignment="Center">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
