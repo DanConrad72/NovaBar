@@ -70,7 +70,7 @@
         </Style>
     </Window.Resources>
 
-    <Grid x:Name="Root" Margin="14,10,14,8">
+    <Grid x:Name="Root" Margin="14,10,14,8" HorizontalAlignment="Center">
         <Grid.RowDefinitions>
             <!-- room above the dock for app icons that grow under the mouse (see MainWindow.Magnify.cs) -->
             <RowDefinition x:Name="HeadroomRow" Height="0"/>

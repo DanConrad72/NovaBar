@@ -192,6 +192,9 @@ public partial class MainWindow : Window
             MagnifyNow(SlotW * (Math.Min(2, _tiles.Count - 1) + 0.5));
             UpdateLayout();
             RenderDock(System.IO.Path.ChangeExtension(App.SnapshotPath!, ".hover.png"));
+            ResetMagnify();
+            BenchMagnify(System.IO.Path.ChangeExtension(App.SnapshotPath!, ".anim.txt"), ((App)Application.Current).Quit);
+            return;
         }
         ((App)Application.Current).Quit();
     }
