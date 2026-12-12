@@ -14,6 +14,8 @@ public partial class App : Application
     /// <summary>Dev aid: "--snapshot out.png" renders the dock to an image and exits.</summary>
     public static string? SnapshotPath { get; private set; }
     public static bool SnapshotSettings { get; private set; }
+    /// <summary>Dev aid: "--perf-snapshot out.png" renders the Performance window (after a few live readings).</summary>
+    public static bool SnapshotPerf { get; private set; }
     /// <summary>Dev aid: no Claude usage / weather requests.</summary>
     public static bool NoNetwork { get; private set; }
 
@@ -91,6 +93,8 @@ public partial class App : Application
         if (snap >= 0 && snap + 1 < e.Args.Length) SnapshotPath = e.Args[snap + 1];
         int ssnap = Array.IndexOf(args, "--settings-snapshot");
         if (ssnap >= 0 && ssnap + 1 < e.Args.Length) { SnapshotPath = e.Args[ssnap + 1]; SnapshotSettings = true; }
+        int psnap = Array.IndexOf(args, "--perf-snapshot");
+        if (psnap >= 0 && psnap + 1 < e.Args.Length) { SnapshotPath = e.Args[psnap + 1]; SnapshotPerf = true; }
         NoNetwork = args.Contains("--no-network") || SnapshotPath != null;
         SafeMode = args.Contains("--safe") || SnapshotPath != null; // don't touch the Windows taskbar / work area
 

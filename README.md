@@ -20,7 +20,7 @@ Send people `dist\NovaBar.exe` (about 1.2 MB), or `NovaBar.zip`, which also hold
 |---|---|---|
 | ✦ launcher | Start menu | NovaBar menu: **Customize dock…**, blur, exit |
 | Claude usage widget | refresh now | |
-| CPU / RAM widget | Task Manager | |
+| CPU / RAM widget | The Performance window (see below) | |
 | App icon | open / focus / minimize; with 2+ windows, live previews let you choose one | window list, pin/unpin, close |
 | App icon (hover) | the icon grows smoothly (its neighbours a little) and the dock widens with it; live previews of its windows, like the Windows taskbar. Click one to switch, × or middle-click to close. Only app icons react to hovering: the widgets stay as they are until clicked. Turn the growing off or change how big it gets in Customize → Appearance (*Grow app icons under the mouse*, *Hover size*) | |
 | App icon (middle-click) | new window | |
@@ -57,6 +57,13 @@ They do everything the wizard does except float: walk, blink, wave, dance, spin,
 - **Turn each one off or on separately:** Customize → Behavior → *The sister walking on the dock* / *The brother walking on the dock*, the NovaBar menu → *The sister on the dock* / *The brother on the dock*, or right-click the kid → *Hide her* / *Hide him*. The wizard keeps his own switch. With only one kid out, they wander on their own; turn the other back on and they find each other again.
 
 He hides with the dock during full-screen games and videos and stops completely while the screen is off. He costs well under 1% of one CPU core.
+
+**The Performance window** opens above the CPU / RAM widget when you click it, and updates live every 1.5 seconds:
+- **CPU and memory** gauges with the last minute as a small graph, and a status chip: *Running smoothly*, *Working hard* or *Under heavy load*. Below them: how many apps are open, how many are running in the background, and how many processes there are.
+- **Suggestions:** smart advice on what to close for more speed, best first. It looks at whichever of CPU or memory is under pressure and explains each one, for example an app running in the background with no window, a game launcher idling, a browser with lots of tabs, or a sync app (and what ending it means). It also says how much closing them would free in total. *Close app* asks the app to close normally, so it can save your work. *End task* force-quits, and it needs a second click to confirm. *Keep it* hides the suggestion. **Close all** in the summary bar closes every suggested app at once: click it, then click again within 4 seconds to confirm. Apps with a window are asked to close (they can still save your work), and apps with no window are ended. Windows' own processes, NovaBar and the app you're using are never suggested.
+- **Heaviest:** every app ranked by how hard it works your PC (CPU and memory together), with Windows' own processes grouped into one row that can't be closed.
+- **Background:** your apps with no window open (tray apps, helpers and updaters), heaviest first. Point at any row to close or end it.
+- *Task Manager* is one click away in the corner. Click outside the window, or the widget again, to close it. It measures only while it's open, using the same fast kernel query Task Manager uses.
 
 Smart alerts pop up above the dock when RAM stays above 90%, CPU stays pinned, the battery drops to 20% or lower, or an event starts within 10 minutes.
 

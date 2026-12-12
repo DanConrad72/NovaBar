@@ -146,6 +146,7 @@ public partial class MainWindow : Window
                 MediaFill.Width = 60;
                 MediaPlayGlyph.Text = "";
             }
+            if (App.SnapshotPerf) { Dispatcher.BeginInvoke(SavePerfSnapshot, DispatcherPriority.ApplicationIdle); return; }
             if (App.SnapshotSettings) { OpenSettings(); Dispatcher.BeginInvoke(SaveSettingsSnapshot, DispatcherPriority.ApplicationIdle); }
             else Dispatcher.BeginInvoke(SaveSnapshot, DispatcherPriority.ApplicationIdle);
             return;
@@ -1548,7 +1549,60 @@ public partial class MainWindow : Window
     // ───────────────────────────── clicks ─────────────────────────────
 
     void Launcher_Click(object s, MouseButtonEventArgs e) { TipPopup.IsOpen = false; Native.TapKeys(Native.VK_LWIN); }
-    void Sys_Click(object s, MouseButtonEventArgs e) => OpenTaskManager();
+    // ── the Performance window (click the CPU / RAM widget) ──
+    PerfWindow? _perf;
+
+    void Sys_Click(object s, MouseButtonEventArgs e) => TogglePerf();
+
+    void TogglePerf()
+    {
+        if (_perf != null) { _perf.Close(); return; }
+        TipPopup.IsOpen = false;
+        HidePreview();
+        var perf = _perf = new PerfWindow { OpenTaskManager = OpenTaskManager };
+        Action close = () => perf.Close();
+        perf.Closed += (_, _) =>
+        {
+            OutsideClick.Stop(close);
+            if (_perf == perf) _perf = null;
+            Native.TrimMemory();
+        };
+        var p = SysWidget.PointToScreen(new Point(SysWidget.ActualWidth / 2, 0));
+        double top = DockRectDip?.Top ?? p.Y / _dpi;
+        perf.ShowAbove(p.X / _dpi, top);
+        OutsideClick.Watch(close); // a click anywhere else closes it (clicking the widget again toggles it)
+    }
+
+    /// <summary>Dev aid (--perf-snapshot): the Performance window after a few live readings, as an image.</summary>
+    void SavePerfSnapshot()
+    {
+        var perf = new PerfWindow();
+        perf.ShowAbove(SystemParameters.PrimaryScreenWidth / 2, SystemParameters.WorkArea.Bottom);
+        perf.DebugTab(1);
+        var shots = 0;
+        var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+        t.Tick += (_, _) =>
+        {
+            perf.UpdateLayout();
+            double scale = 1.25;
+            var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap((int)(perf.ActualWidth * scale), (int)(perf.ActualHeight * scale),
+                96 * scale, 96 * scale, PixelFormats.Pbgra32);
+            var bg = new DrawingVisual();
+            using (var dc = bg.RenderOpen()) dc.DrawRectangle(perf.Background, null, new Rect(0, 0, perf.ActualWidth, perf.ActualHeight));
+            rtb.Render(bg);
+            rtb.Render(perf);
+            var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+            // heaviest, background, then suggestions (apps need a few seconds of readings before they're suggested)
+            string path = shots == 2 ? App.SnapshotPath! : System.IO.Path.ChangeExtension(App.SnapshotPath!, $".{(shots == 0 ? "heaviest" : "background")}.png");
+            using (var fs = File.Create(path)) enc.Save(fs);
+            shots++;
+            if (shots == 1) perf.DebugTab(2);
+            else if (shots == 2) perf.DebugTab(0);
+            else { t.Stop(); perf.Close(); ((App)Application.Current).Quit(); }
+        };
+        t.Start();
+    }
     void Event_Click(object s, MouseButtonEventArgs e) => OpenSettings();
     void Battery_Click(object s, MouseButtonEventArgs e) => Shell("ms-settings:batterysaver");
     void Clock_Click(object s, MouseButtonEventArgs e) { TipPopup.IsOpen = false; Native.TapKeys(Native.VK_LWIN, (byte)'N'); }
