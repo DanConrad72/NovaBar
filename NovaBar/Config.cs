@@ -82,8 +82,16 @@ public sealed class Config
     public bool PetEnabled { get; set; } = true;
     /// <summary>The wizard's owl, perched on his hat.</summary>
     public bool PetOwl { get; set; } = true;
-    /// <summary>The wizard is locked in his cage (bottom-left corner).</summary>
+    /// <summary>The wizard is locked in his cage (bottom-left corner). Older versions only; see <see cref="PetCagedWho"/>.</summary>
     public bool PetCaged { get; set; }
+    /// <summary>Which pet is locked in the cage: "wizard", "girl", "boy", or empty.</summary>
+    public string PetCagedWho { get; set; } = "";
+    /// <summary>The sister: one of two kids who walk the dock together (and with the wizard).</summary>
+    public bool PetGirl { get; set; } = true;
+    /// <summary>The brother: the other kid.</summary>
+    public bool PetBoy { get; set; } = true;
+    /// <summary>Older versions: one switch for both kids. Turned off there, both stay off.</summary>
+    public bool PetKids { get; set; } = true;
 
     /// <summary>A big clock on the desktop, over the wallpaper and under your windows.</summary>
     public bool DesktopClock { get; set; } = true;

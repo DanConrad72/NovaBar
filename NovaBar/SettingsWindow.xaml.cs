@@ -121,6 +121,10 @@ public partial class SettingsWindow : Window
             v => { C.EfficiencyMode = v; Native.SetEfficiencyMode(v); _main.SettingsChanged(); }));
         _petToggle = (CheckBox)Toggle("Little pixel wizard walking on the dock (click, drag or throw it)", C.PetEnabled, _main.SetPetEnabled);
         bc.Children.Add(_petToggle);
+        _girlToggle = (CheckBox)Toggle("The sister walking on the dock (auburn ponytail, mustard sweater)", C.PetGirl, on => _main.SetPetOn("girl", on));
+        bc.Children.Add(_girlToggle);
+        _boyToggle = (CheckBox)Toggle("The brother walking on the dock (green cap, orange vest)", C.PetBoy, on => _main.SetPetOn("boy", on));
+        bc.Children.Add(_boyToggle);
         bc.Children.Add(WeatherRow());
 
         // Footer
@@ -527,12 +531,14 @@ public partial class SettingsWindow : Window
         return panel;
     }
 
-    CheckBox? _petToggle;
+    CheckBox? _petToggle, _girlToggle, _boyToggle;
 
     /// <summary>The wizard was turned off from its own menu or the dock's: keep the checkbox in step.</summary>
     public void RefreshPetToggle()
     {
         if (_petToggle != null) _petToggle.IsChecked = C.PetEnabled;
+        if (_girlToggle != null) _girlToggle.IsChecked = C.PetGirl;
+        if (_boyToggle != null) _boyToggle.IsChecked = C.PetBoy;
     }
 
     static FrameworkElement Toggle(string label, bool value, Action<bool> onChange)

@@ -49,6 +49,13 @@ Send people `dist\NovaBar.exe` (about 1.2 MB), or `NovaBar.zip`, which also hold
 **His owl** is a little tawny owl that sits on the tip of his hat. It blinks and looks around, sometimes flutters up and settles back down, and every so often **flies around**: it takes off, swoops and circles above the dock near the wizard (flapping on the way up, gliding on the way down), then flies home and lands on the hat. Click it mid-flight to call it home, or right-click the wizard → *Let the owl fly around*. It also flaps its wings when he's carried, thrown or dancing, and sleeps when he naps. Click the owl and it hoots.
 - **Turn him off or on:** Customize → Behavior → *Little pixel wizard walking on the dock*, or the NovaBar menu → *Little wizard on the dock*.
 
+**The two kids** are a sister and brother who walk the dock with the wizard, drawn in the same detailed chibi pixel-art style:
+- **The sister** has copper-auburn hair in a high bouncy ponytail with a yellow scrunchie and headband, big green eyes, a chunky mustard knit sweater with a little ringed-planet emblem, a teal pleated skirt, white socks and red sneakers. Her trick is throwing confetti.
+- **The brother** has messy black hair under a green cap with a gold compass badge, warm brown eyes and freckles, an orange zip-up vest over a grey tee, khaki cargo shorts and blue high-tops. His trick is looking through a brass spyglass.
+
+They do everything the wizard does except float: walk, blink, wave, dance, spin, read, nap, get carried and thrown, and go into the cage. They also keep finding each other. When they're far apart one walks over, and when they meet they wave and sometimes dance together. Right-click either one for their menu, including *Go and find her brother* / *his sister*. The cage holds one pet at a time, any of the three, and remembers who's inside.
+- **Turn each one off or on separately:** Customize → Behavior → *The sister walking on the dock* / *The brother walking on the dock*, the NovaBar menu → *The sister on the dock* / *The brother on the dock*, or right-click the kid → *Hide her* / *Hide him*. The wizard keeps his own switch. With only one kid out, they wander on their own; turn the other back on and they find each other again.
+
 He hides with the dock during full-screen games and videos and stops completely while the screen is off. He costs well under 1% of one CPU core.
 
 Smart alerts pop up above the dock when RAM stays above 90%, CPU stays pinned, the battery drops to 20% or lower, or an event starts within 10 minutes.

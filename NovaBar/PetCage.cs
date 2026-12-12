@@ -13,7 +13,8 @@ namespace NovaBar;
 internal sealed partial class DockPet
 {
     // ── the cage ── a little brass birdcage, 30×46 cells (60×92 art pixels), in the bottom-left corner of the screen.
-    // Drag the wizard onto it (or throw him in) and he's locked inside; drag him out, double-click the cage,
+    // One cage for all the pets, one at a time. Drag a pet onto it (or throw it in) and it's locked inside; drag it
+    // out, double-click the cage,
     // or right-click → "Let him out" to free him. While he's inside, this window draws and animates him
     // between the cage's back and its front bars, so he really is behind bars.
     const int CageW = 30, CageH = 46;
@@ -150,18 +151,25 @@ internal sealed partial class DockPet
     static readonly BitmapSource CageBack = Draw(BuildCage(false, false)),
         CageFrontOpen = Draw(BuildCage(true, false)), CageFrontShut = Draw(BuildCage(true, true));
 
-    /// <summary>The cage's own window, with the wizard (and his owl, perched on the ring) inside while he's locked in.</summary>
+    /// <summary>
+    /// The cage's own window, shared by all the pets, with whichever of them is locked in drawn inside (and the
+    /// wizard's owl perched on the ring when it's him).
+    /// </summary>
     sealed class Cage : Window
     {
         enum Act { Idle, Pace, Rattle, Nap, Wave }
 
-        readonly DockPet _pet;
+        /// <summary>A pet that's out and about, for the screen's scale and the cursor (any of them will do).</summary>
+        public DockPet Host;
+        /// <summary>Who's locked in, if anyone.</summary>
+        public DockPet? Who { get; private set; }
+        Skin Look => Who?.Look ?? Wizard;
         readonly Canvas _root = new() { Width = CageWinW, Height = CageWinH };
         readonly Canvas _shake = new() { Width = CageWinW, Height = CageWinH };
         readonly TranslateTransform _shakeMove = new();
         readonly Image _back = new() { Width = CageW * Px, Height = CageH * Px, Source = CageBack };
         readonly Image _front = new() { Width = CageW * Px, Height = CageH * Px, Source = CageFrontOpen };
-        readonly Image _wiz = new() { Width = SpriteW * Px, Height = SpriteH * Px, Source = FStand, Cursor = Cursors.Hand, Visibility = Visibility.Collapsed };
+        readonly Image _wiz = new() { Width = SpriteW * Px, Height = SpriteH * Px, Cursor = Cursors.Hand, Visibility = Visibility.Collapsed };
         readonly Image _owl = new() { Width = OwlW * Px, Height = OwlH * Px, Source = OStand, Visibility = Visibility.Collapsed };
         readonly ScaleTransform _face = new(1, 1, SpriteW * Px / 2.0, 0);
         readonly Rectangle _glow = new() { Width = CageWinW, Height = CageWinH, Opacity = 0, IsHitTestVisible = false };
@@ -175,15 +183,16 @@ internal sealed partial class DockPet
         double _pace;                    // how far he has paced from the middle (DIPs)
         int _wx = int.MinValue, _wy = int.MinValue;
 
-        // dragging him out
+        // dragging them out (the pet keeps being dragged after it has left the cage, so Who is cleared by then)
         bool _down, _draggingOut;
+        DockPet? _dragged;
         Point _downAt;
 
         static long Now => Environment.TickCount64;
 
-        public Cage(DockPet pet)
+        public Cage(DockPet host)
         {
-            _pet = pet;
+            Host = host;
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
             Background = Brushes.Transparent;
@@ -193,7 +202,7 @@ internal sealed partial class DockPet
             Topmost = true;
             Width = CageWinW;
             Height = CageWinH;
-            Title = "NovaBar wizard cage";
+            Title = "NovaBar pet cage";
 
             _glow.Fill = new RadialGradientBrush(Color.FromArgb(0x90, 0xFF, 0xD8, 0x6A), Color.FromArgb(0, 0xFF, 0xD8, 0x6A))
             { Center = new Point(0.5, 0.62), GradientOrigin = new Point(0.5, 0.62), RadiusX = 0.55, RadiusY = 0.45 };
@@ -216,8 +225,8 @@ internal sealed partial class DockPet
                 if (_act is Act.Idle or Act.Pace && !_down && Now - _lastWave > 6000) { _lastWave = Now; FaceCursor(); Do(Act.Wave); }
             };
             _owl.MouseLeftButtonDown += (_, e) => { e.Handled = true; _owlFlapUntil = Now + 700; };
-            _back.MouseLeftButtonDown += (_, e) => { if (e.ClickCount == 2) { e.Handled = true; _pet.LetOut(); } };
-            _front.MouseLeftButtonDown += (_, e) => { if (e.ClickCount == 2) { e.Handled = true; _pet.LetOut(); } };
+            _back.MouseLeftButtonDown += (_, e) => { if (e.ClickCount == 2) { e.Handled = true; Who?.LetOut(); } };
+            _front.MouseLeftButtonDown += (_, e) => { if (e.ClickCount == 2) { e.Handled = true; Who?.LetOut(); } };
             MouseRightButtonUp += (_, e) => { e.Handled = true; ShowMenu(); };
             _timer.Tick += (_, _) => Tick();
 
@@ -252,7 +261,7 @@ internal sealed partial class DockPet
         {
             ScreenLeft = 10;
             ScreenTop = dock.Bottom - (CageTop + CageH * Px);
-            double dpi = _pet.Dpi;
+            double dpi = Host.Dpi;
             int x = (int)Math.Round(ScreenLeft * dpi), y = (int)Math.Round(ScreenTop * dpi);
             if (_hwnd == IntPtr.Zero) { Left = ScreenLeft; Top = ScreenTop; return; }
             if (x == _wx && y == _wy) return;
@@ -264,7 +273,8 @@ internal sealed partial class DockPet
         /// <summary>The cage body on screen (DIPs), a little generous so drops near it still count.</summary>
         Rect Body => new(ScreenLeft + CageLeft - 14, ScreenTop + CageTop - 14, CageW * Px + 28, CageH * Px + 22);
 
-        public bool Catches(Point p) => IsVisible && Body.Contains(p);
+        /// <summary>A pet let go at <paramref name="p"/> goes in (only while the cage is empty).</summary>
+        public bool Catches(Point p) => IsVisible && Who == null && Body.Contains(p);
 
         /// <summary>Where his boots go inside the cage (screen DIPs).</summary>
         public Point FloorPoint => new(ScreenLeft + CageLeft + CageW * Px / 2.0, ScreenTop + CageTop + FloorRow * Px);
@@ -277,12 +287,14 @@ internal sealed partial class DockPet
             _glow.BeginAnimation(OpacityProperty, new DoubleAnimation(on ? 1 : 0, TimeSpan.FromMilliseconds(160)));
         }
 
-        public void SetOccupied(bool occupied, bool slam = false)
+        public void SetOccupied(DockPet? who, bool slam = false)
         {
+            Who = who;
+            bool occupied = who != null;
             _occupied = occupied;
             _front.Source = occupied ? CageFrontShut : CageFrontOpen;
             _wiz.Visibility = occupied ? Visibility.Visible : Visibility.Collapsed;
-            _owl.Visibility = occupied && _pet.OwlOn ? Visibility.Visible : Visibility.Collapsed;
+            _owl.Visibility = occupied && who!.OwlOn ? Visibility.Visible : Visibility.Collapsed;
             _pace = 0;
             _dir = 1;
             _face.ScaleX = 1;
@@ -294,7 +306,7 @@ internal sealed partial class DockPet
                 _shakeMove.BeginAnimation(TranslateTransform.XProperty,
                     new DoubleAnimationUsingKeyFrames { KeyFrames = { new DiscreteDoubleKeyFrame(-2, KT(0)), new DiscreteDoubleKeyFrame(2, KT(60)),
                         new DiscreteDoubleKeyFrame(-1, KT(120)), new DiscreteDoubleKeyFrame(1, KT(180)), new DiscreteDoubleKeyFrame(0, KT(240)) } });
-                _wiz.Source = FDizzy;
+                _wiz.Source = Look.Dizzy;
                 _act = Act.Idle;
                 _until = Now + 1400;
                 _timer.Interval = TimeSpan.FromMilliseconds(400);
@@ -327,11 +339,11 @@ internal sealed partial class DockPet
             _timer.Interval = TimeSpan.FromMilliseconds(act switch { Act.Pace => 100, Act.Rattle => 110, Act.Nap => 700, Act.Wave => 250, _ => 400 });
             switch (act)
             {
-                case Act.Idle: _wiz.Source = FStand; _until = Now + _rng.Next(1500, 4000); break;
+                case Act.Idle: _wiz.Source = Look.Stand; _until = Now + _rng.Next(1500, 4000); break;
                 case Act.Pace: _until = Now + _rng.Next(2000, 4500); break;
-                case Act.Rattle: _wiz.Source = FCheer; _until = Now + 1200; break; // grabs the bars and shakes them
-                case Act.Nap: _wiz.Source = FNap; _until = Now + _rng.Next(6000, 12000); break;
-                case Act.Wave: _wiz.Source = FWave1; _until = Now + 1600; break;
+                case Act.Rattle: _wiz.Source = Look.Cheer; _until = Now + 1200; break; // grabs the bars and shakes them
+                case Act.Nap: _wiz.Source = Look.Nap; _until = Now + _rng.Next(6000, 12000); break;
+                case Act.Wave: _wiz.Source = Look.Wave1; _until = Now + 1600; break;
             }
             if (act != Act.Rattle) _shakeMove.X = 0;
         }
@@ -343,7 +355,7 @@ internal sealed partial class DockPet
             switch (_act)
             {
                 case Act.Idle:
-                    _wiz.Source = _rng.NextDouble() < 0.12 ? FBlink : FStand;
+                    _wiz.Source = _rng.NextDouble() < 0.12 ? Look.Blink : Look.Stand;
                     if (!FaceCursor(near: true) && _rng.NextDouble() < 0.06) Turn(-_dir);
                     break;
                 case Act.Pace:
@@ -351,14 +363,14 @@ internal sealed partial class DockPet
                     _pace += _dir * Px;
                     if (Math.Abs(_pace) >= 6) { _pace = Math.Clamp(_pace, -6, 6); Turn(-_dir); }
                     Canvas.SetLeft(_wiz, WizLeft + _pace);
-                    if ((_frame & 1) == 0) _wiz.Source = (_frame / 2 % 4) switch { 0 => FStep, 1 => FLiftL, 2 => FStep, _ => FLiftR };
+                    if ((_frame & 1) == 0) _wiz.Source = (_frame / 2 % 4) switch { 0 => Look.Step, 1 => Look.LiftL, 2 => Look.Step, _ => Look.LiftR };
                     break;
                 case Act.Rattle:
                     _shakeMove.X = (_frame & 1) == 0 ? 1.5 : -1.5;
-                    _wiz.Source = (_frame & 2) == 0 ? FCheer : FHeld;
+                    _wiz.Source = (_frame & 2) == 0 ? Look.Cheer : Look.Held;
                     break;
                 case Act.Wave:
-                    _wiz.Source = (_frame & 1) == 0 ? FWave1 : FWave2;
+                    _wiz.Source = (_frame & 1) == 0 ? Look.Wave1 : Look.Wave2;
                     break;
             }
             // his owl, perched on the ring: blinks, looks around, sleeps when he does, flaps when he rattles
@@ -383,7 +395,7 @@ internal sealed partial class DockPet
 
         bool FaceCursor(bool near = false)
         {
-            var c = _pet.CursorDip();
+            var c = Host.CursorDip();
             double wx = ScreenLeft + WizLeft + _pace + SpriteW * Px / 2.0;
             if (near && (Math.Abs(c.X - wx) > 300 || Math.Abs(c.Y - ScreenTop) > 300 || Math.Abs(c.X - wx) < 6)) return false;
             Turn(c.X >= wx ? 1 : -1);
@@ -395,24 +407,25 @@ internal sealed partial class DockPet
         void Wiz_Down(object s, MouseButtonEventArgs e)
         {
             e.Handled = true;
-            if (e.ClickCount == 2) { _pet.LetOut(); return; }
+            if (e.ClickCount == 2) { Who?.LetOut(); return; }
             _down = true;
             _draggingOut = false;
-            _downAt = _pet.CursorDip();
+            _downAt = Host.CursorDip();
             _wiz.CaptureMouse();
         }
 
         void Wiz_Move(object s, MouseEventArgs e)
         {
-            if (!_down) return;
-            var c = _pet.CursorDip();
+            if (!_down || Who is not { } who) return;
+            var c = Host.CursorDip();
             if (!_draggingOut)
             {
                 if ((c - _downAt).Length < 5) return;
                 _draggingOut = true;
-                _pet.BeginDragFromCage(c);
+                _dragged = who;
+                who.BeginDragFromCage(c);
             }
-            _pet.DragFromCage(c);
+            _dragged?.DragFromCage(c);
         }
 
         void Wiz_Up(object s, MouseButtonEventArgs e)
@@ -421,7 +434,7 @@ internal sealed partial class DockPet
             _down = false;
             _wiz.ReleaseMouseCapture();
             e.Handled = true;
-            if (_draggingOut) { _draggingOut = false; _pet.EndDragFromCage(); return; }
+            if (_draggingOut) { _draggingOut = false; _dragged?.EndDragFromCage(); _dragged = null; return; }
             Do(Act.Rattle); // a click: he rattles the bars at you
         }
 
@@ -434,14 +447,15 @@ internal sealed partial class DockPet
                 mi.Click += (_, _) => act();
                 m.Items.Add(mi);
             }
-            if (_occupied)
+            if (Who is { } who)
             {
-                Add("Let him out", _pet.LetOut);
+                string them = who.Look.Them;
+                Add($"Let {them} out", who.LetOut);
                 Add("Rattle the bars", () => Do(Act.Rattle));
-                Add(_act == Act.Nap ? "Wake him up" : "Let him nap", () => Do(_act == Act.Nap ? Act.Idle : Act.Nap));
+                Add(_act == Act.Nap ? $"Wake {them} up" : $"Let {them} nap", () => Do(_act == Act.Nap ? Act.Idle : Act.Nap));
                 m.Items.Add(new Separator());
             }
-            Add("Hide the wizard and cage", _pet.HideWizard);
+            Add("Hide the pets and the cage", Host.HideAllPets);
             Action close = () => m.IsOpen = false;
             m.Closed += (_, _) => OutsideClick.Stop(close);
             m.IsOpen = true;
