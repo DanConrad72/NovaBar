@@ -11,8 +11,8 @@ namespace NovaBar;
 /// keep their size. Runs a per-frame animation only while icons are changing size.
 ///
 /// Smoothness: each icon follows its target size on a critically damped spring (it starts and stops gently and
-/// glides as the cursor moves, with no jumps), and while the mouse is over the dock the window is held at its widest
-/// so only the dock inside it changes: resizing and re-centring a window every frame is what makes a dock judder.
+/// glides as the cursor moves, with no jumps); the window is always as wide as the dock at its widest, so only the
+/// dock inside it changes; and the cursor is mapped onto the apps at rest, so the icons can't chase themselves.
 /// </summary>
 public partial class MainWindow
 {
@@ -24,11 +24,12 @@ public partial class MainWindow
 
     readonly Dictionary<FrameworkElement, double> _magScale = new(); // item container → its current size
     readonly Dictionary<FrameworkElement, double> _magVel = new();   // item container → how fast its size is changing
-    bool _magPinned;                  // the window is held at full width while icons are grown
     double _magX = double.NaN;        // the cursor along the apps at rest size (NaN: not over them)
-    bool _magRunning;
+    bool _magRunning, _magWasHeld;
     TimeSpan _magLastFrame;
+    Native.POINT _magCursor;          // where the real cursor was at the last mouse move we acted on
     double _headroom;                 // transparent room above the dock for grown icons (DIPs)
+    int _frostL = int.MinValue, _frostR; // the frosted glass's last left/right edge while icons resize
 
     /// <summary>
     /// Makes room above the dock for grown icons: an empty top row inside the dock's (scaled) root, so the icons
@@ -44,38 +45,76 @@ public partial class MainWindow
     void HookMagnify()
     {
         Bar.MouseMove += (_, e) => TrackMagnify(e);
-        Bar.MouseLeave += (_, _) => SetMagnifyX(double.NaN);
+        Bar.MouseLeave += (_, _) => { if (!_magHeld) SetMagnifyX(double.NaN); };
+        Root.SizeChanged += (_, _) => FitDockWidth();
     }
+
+    /// <summary>
+    /// With magnification on, the window is always as wide as the dock at its widest (the dock centred inside it,
+    /// the extra room transparent and click-through), so growing icons never resize or move the window itself:
+    /// resizing and re-centring a window every frame is what makes a dock judder.
+    /// </summary>
+    void FitDockWidth()
+    {
+        if (!_cfg.MagnifyApps)
+        {
+            if (SizeToContent != SizeToContent.WidthAndHeight) { SizeToContent = SizeToContent.WidthAndHeight; ClearValue(WidthProperty); }
+            return;
+        }
+        if (_magScale.Count > 0) return; // measured at rest only
+        double w = Math.Ceiling(Root.DesiredSize.Width + MagnifyExtraWidth());
+        if (Root.DesiredSize.Width <= 0 || SizeToContent == SizeToContent.Height && Math.Abs(Width - w) < 0.5) return;
+        SizeToContent = SizeToContent.Height;
+        Width = w;
+    }
+
+    /// <summary>The most the grown icons can add to the dock's width, in window DIPs.</summary>
+    double MagnifyExtraWidth() =>
+        Math.Min(AppsList.Items.Count + 1, 2 * MagnifyReach) * (_cfg.MagnifySize - 1) * SlotW * _cfg.Scale + 4;
+
+    // pressing an app holds the icons still until the button is released (or a drag starts): if they kept
+    // resizing, the app under the cursor would slide away and the press would turn into a drag
+    bool _magHeld => _dragEl != null && !_dragging && Mouse.LeftButton == MouseButtonState.Pressed;
 
     void TrackMagnify(MouseEventArgs e)
     {
-        if (!_cfg.MagnifyApps || _dragging || _dragEl != null && e.LeftButton == MouseButtonState.Pressed) { SetMagnifyX(double.NaN); return; }
-        var p = e.GetPosition(AppsList);
-        double rest = double.NaN;
+        if (!_cfg.MagnifyApps || _dragging) { SetMagnifyX(double.NaN); return; }
+        if (_magHeld) return;
+        // WPF also reports a "move" when the dock shifts under a cursor that stayed put: the icons growing would
+        // then steer themselves. Only a real move of the mouse counts.
+        Native.GetCursorPos(out var cur);
+        if (cur.X == _magCursor.X && cur.Y == _magCursor.Y && !double.IsNaN(_magX)) return;
+        _magCursor = cur;
+        SetMagnifyX(MagnifyXAt(e.GetPosition(AppsList)));
+    }
+
+    /// <summary>
+    /// Where a point over the apps (in the apps' own coordinates, as laid out now) falls along the apps at rest
+    /// size; NaN when it isn't over them. The dock grows evenly about its centre, so the apps at rest start half
+    /// of everything the grown icons add to the right of where they start now: this mapping doesn't depend on how
+    /// far the icons have grown, so they can't chase themselves.
+    /// </summary>
+    double MagnifyXAt(Point p)
+    {
         // grown icons stick up out of the dock, so "over the apps" includes the room above them
-        if (p.Y >= -TileH && p.Y <= AppsList.ActualHeight + 6)
-        {
-            // which icon the cursor is on and where in it, mapped onto the icons at rest size: the swell then
-            // depends only on that, not on how far the dock has already widened (no wobble)
-            double left = 0;
-            for (int i = 0; i < AppsList.Items.Count; i++)
-            {
-                if (AppsList.ItemContainerGenerator.ContainerFromIndex(i) is not FrameworkElement c) continue;
-                double w = c.ActualWidth;
-                if (w <= 0) continue;
-                if (p.X >= left && p.X < left + w) { rest = SlotW * (i + (p.X - left) / w); break; }
-                left += w;
-            }
-        }
-        SetMagnifyX(rest);
+        if (p.Y < -TileH * (_cfg.MagnifySize - 1) - 2 || p.Y > AppsList.ActualHeight + 6) return double.NaN;
+        if (p.X < 0 || p.X > AppsList.ActualWidth) return double.NaN;
+        double extra = 0;
+        int n = 0;
+        for (int i = 0; i < AppsList.Items.Count; i++)
+            if (AppsList.ItemContainerGenerator.ContainerFromIndex(i) is FrameworkElement c && c.ActualWidth > 0) { extra += c.ActualWidth - SlotW; n++; }
+        if (n == 0) return double.NaN;
+        return Math.Clamp(p.X - extra / 2, 0, SlotW * n - 0.01);
     }
 
     void SetMagnifyX(double x)
     {
         if (double.IsNaN(x) && double.IsNaN(_magX)) return;
+        // pixel rounding as the dock reflows moves the mapped spot by about a pixel either way: ignore that much
+        if (!double.IsNaN(x) && Math.Abs(x - _magX) < 2) return;
         _magX = x;
+        if (double.IsNaN(x)) _magCursor = default;
         if (_magRunning) return;
-        if (!double.IsNaN(x)) PinDockWidth();
         _magRunning = true;
         _magLastFrame = TimeSpan.Zero;
         CompositionTarget.Rendering += MagnifyFrame;
@@ -85,12 +124,21 @@ public partial class MainWindow
     void ResetMagnify()
     {
         _magX = double.NaN;
+        _magCursor = default;
         foreach (var c in _magScale.Keys.ToList()) SetTileScale(c, 1);
         _magScale.Clear();
         _magVel.Clear();
-        if (_magRunning) { CompositionTarget.Rendering -= MagnifyFrame; _magRunning = false; }
-        UnpinDockWidth();
+        if (_magRunning) StopMagnifyFrames();
         if (TipPopup.IsOpen) NudgeTip();
+    }
+
+    void StopMagnifyFrames()
+    {
+        CompositionTarget.Rendering -= MagnifyFrame;
+        _magRunning = false;
+        _frostL = int.MinValue;
+        // the frosted glass back to the dock's exact edges once the icons are still
+        Dispatcher.BeginInvoke(UpdateFrost, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     void MagnifyFrame(object? sender, EventArgs e)
@@ -99,6 +147,12 @@ public partial class MainWindow
         if (now == _magLastFrame) return; // Rendering can fire more than once per frame
         double dt = _magLastFrame == TimeSpan.Zero ? 1 / 60.0 : Math.Clamp((now - _magLastFrame).TotalSeconds, 0.001, 0.05);
         _magLastFrame = now;
+        if (_magHeld) { _magWasHeld = true; return; } // frozen while an app is pressed
+        if (_magWasHeld)
+        {
+            _magWasHeld = false;
+            if (!Bar.IsMouseOver) _magX = double.NaN; // released off the dock
+        }
         bool settling = false;
 
         for (int i = 0; i < AppsList.Items.Count; i++)
@@ -122,51 +176,37 @@ public partial class MainWindow
             if (x != cur) SetTileScale(c, x);
         }
 
-        if (_magPinned)
+        UpdateLayout();
+        // an app opened while the icons were grown: widen the window if the dock is close to filling it
+        if (_cfg.MagnifyApps && Root.DesiredSize.Width >= ActualWidth - 1)
         {
-            UpdateLayout();
-            // an app opened while the icons were grown: make sure the held width still fits the dock
-            double need = Root.ActualWidth * _cfg.Scale + Root.Margin.Left + Root.Margin.Right;
-            if (need > ActualWidth) Width = Math.Ceiling(need + MagnifyExtraWidth());
-            UpdateFrost(); // the frosted glass under the dock follows its width
+            SizeToContent = SizeToContent.Height;
+            Width = Math.Ceiling(ActualWidth + 2 * SlotW * _cfg.Scale);
         }
+        UpdateFrost(); // the frosted glass under the dock follows its width
         if (TipPopup.IsOpen) NudgeTip(); // keep the app's name above it as it grows
 
         if (settling) return;
-        CompositionTarget.Rendering -= MagnifyFrame;
-        _magRunning = false;
+        StopMagnifyFrames();
         if (double.IsNaN(_magX))
         {
             _magScale.Clear(); // all back to rest; forget containers that may since be gone
             _magVel.Clear();
-            UnpinDockWidth();
+            FitDockWidth();
         }
     }
 
-    /// <summary>The most the grown icons can add to the dock's width, in window DIPs.</summary>
-    double MagnifyExtraWidth() =>
-        Math.Min(AppsList.Items.Count, 2 * MagnifyReach) * (_cfg.MagnifySize - 1) * SlotW * _cfg.Scale + 2;
-
     /// <summary>
-    /// Holds the window at the dock's widest (it stays centred, the dock centred inside it), so while icons grow
-    /// and shrink the window itself never resizes or moves: the extra room is transparent and clicks pass through it.
+    /// While icons resize, the frosted glass (a separate window) can show a frame before or after the dock does:
+    /// keep it to what both frames cover, so it never peeks out past the dock's edge.
     /// </summary>
-    void PinDockWidth()
+    (int l, int r) ClipFrost(int l, int r)
     {
-        if (_magPinned || ActualWidth <= 0) return;
-        _magPinned = true;
-        double w = Math.Ceiling(ActualWidth + MagnifyExtraWidth());
-        SizeToContent = SizeToContent.Height;
-        Width = w;
-    }
-
-    /// <summary>Back to fitting the dock exactly, once every icon is at rest.</summary>
-    void UnpinDockWidth()
-    {
-        if (!_magPinned) return;
-        _magPinned = false;
-        SizeToContent = SizeToContent.WidthAndHeight;
-        ClearValue(WidthProperty);
+        if (!_magRunning) { _frostL = int.MinValue; return (l, r); }
+        if (_frostL == int.MinValue) { _frostL = l; _frostR = r; return (l, r); }
+        var clipped = (Math.Max(l, _frostL), Math.Min(r, _frostR));
+        _frostL = l; _frostR = r;
+        return clipped;
     }
 
     /// <summary>The size app <paramref name="i"/> is heading for: biggest under the cursor, easing off over the next icons.</summary>
@@ -186,18 +226,21 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Dev aid (--snapshot): plays the mouse sweeping across the apps and then leaving the dock, through the real
-    /// animation, and writes the frame timing and how often the window had to resize to <paramref name="path"/>.
+    /// Dev aid (--snapshot): plays the mouse sweeping across the apps, then resting still on one (WPF reports
+    /// "moves" as the dock shifts under it: the icons must still come to rest), then leaving the dock, through the
+    /// real animation, and writes the frame timing and how often the window resized to <paramref name="path"/>.
     /// </summary>
     void BenchMagnify(string path, Action done)
     {
         var frames = new List<double>();
-        int resizes = 0, pinnedFrames = 0;
+        int resizes = 0, restFrames = 0;
+        double restMin = double.MaxValue, restMax = double.MinValue;
         TimeSpan start = TimeSpan.Zero, last = TimeSpan.Zero;
-        var sw = new System.Diagnostics.Stopwatch();
         SizeChangedEventHandler onSize = (_, _) => resizes++;
         SizeChanged += onSize;
-        double span = SlotW * AppsList.Items.Count;
+        int n = AppsList.Items.Count;
+        // a cursor held still at 70% across the second-to-last app, in screen terms
+        Point still = AppsList.PointToScreen(new Point(SlotW * (Math.Max(0, n - 2) + 0.7), AppsList.ActualHeight / 2));
         EventHandler? tick = null;
         tick = (_, e) =>
         {
@@ -205,11 +248,17 @@ public partial class MainWindow
             if (t == last) return;
             if (start == TimeSpan.Zero) start = t; else frames.Add((t - last).TotalMilliseconds);
             last = t;
-            if (_magPinned) pinnedFrames++;
             double sec = (t - start).TotalSeconds;
-            if (sec < 1.5) SetMagnifyX(span * sec / 1.5);
-            else if (sec < 1.6) SetMagnifyX(double.NaN);
-            else if (!_magRunning || sec > 5)
+            if (sec < 1.5) SetMagnifyX(SlotW * n * sec / 1.5);
+            else if (sec < 3)
+            {
+                // the mapping alone, without the real-cursor check: it must hold steady as the dock moves
+                double x = MagnifyXAt(AppsList.PointFromScreen(still));
+                SetMagnifyX(x);
+                if (sec > 2.2) { restMin = Math.Min(restMin, x); restMax = Math.Max(restMax, x); if (_magRunning) restFrames++; }
+            }
+            else if (sec < 3.1) SetMagnifyX(double.NaN);
+            else if (!_magRunning || sec > 6)
             {
                 CompositionTarget.Rendering -= tick;
                 SizeChanged -= onSize;
@@ -217,7 +266,8 @@ public partial class MainWindow
                 File.WriteAllText(path,
                     $"frames {frames.Count}  avg {frames.Average():0.0} ms  median {frames[frames.Count / 2]:0.0}  " +
                     $"p95 {frames[(int)(frames.Count * 0.95)]:0.0}  max {frames[^1]:0.0}  over 25ms {frames.Count(f => f > 25)}\n" +
-                    $"window resizes {resizes}  pinned frames {pinnedFrames}  settled {(!_magRunning)}  pinned at end {_magPinned}\n");
+                    $"window resizes {resizes}  settled {(!_magRunning)}\n" +
+                    $"cursor held still: mapped x {restMin:0.00}..{restMax:0.00}, frames still animating after 0.7 s {restFrames}\n");
                 done();
             }
         };

@@ -432,7 +432,7 @@ public partial class MainWindow : Window
         foreach (var t in _tiles) t.RefreshAccent();
 
         if (_hwnd != IntPtr.Zero) Native.SetBlur(_hwnd, false); // the blur lives on the frost layer underneath (see FrostLayer)
-        Dispatcher.BeginInvoke(() => { Reposition(); UpdateRegion(); }, DispatcherPriority.Loaded);
+        Dispatcher.BeginInvoke(() => { FitDockWidth(); Reposition(); UpdateRegion(); }, DispatcherPriority.Loaded);
     }
 
     FrostLayer? _frost;
@@ -450,6 +450,7 @@ public partial class MainWindow : Window
         int inset = FrostLayer.InsetFor(radius, _dpi);
         int l = win.Left + (int)Math.Floor(rect.Left * _dpi) + inset, t = win.Top + (int)Math.Floor(rect.Top * _dpi) + inset;
         int r = win.Left + (int)Math.Ceiling(rect.Right * _dpi) - inset, b = win.Top + (int)Math.Ceiling(rect.Bottom * _dpi) - inset;
+        (l, r) = ClipFrost(l, r); // icons resizing: never let the glass peek out past the dock
         _frost.Update(true, l, t, r - l, b - t);
     }
     void Reposition()
@@ -722,7 +723,7 @@ public partial class MainWindow : Window
     // Drag an app to reorder it (dropping a running app among pinned apps pins it there).
     // Drag a widget (Claude usage, CPU, clock…) to move it. Order is saved automatically.
 
-    Point _dragStart;
+    Point _dragStart;                 // where the press was, on screen (the dock can shift under a still cursor)
     FrameworkElement? _dragEl;
     AppTile? _dragTile;
     bool _dragging;
@@ -733,7 +734,7 @@ public partial class MainWindow : Window
         _dragging = false;
         _dragTile = null;
         _dragEl = null;
-        _dragStart = e.GetPosition(Bar);
+        _dragStart = CursorOnScreen();
         var src = e.OriginalSource as DependencyObject;
         if (src == null) return;
 
@@ -761,7 +762,10 @@ public partial class MainWindow : Window
         var p = e.GetPosition(Bar);
         if (!_dragging)
         {
-            if (Math.Abs(p.X - _dragStart.X) < DragThreshold && Math.Abs(p.Y - _dragStart.Y) < DragThreshold) return;
+            // measured on screen: only the mouse itself moving starts a drag, not the dock moving under it
+            var sp = CursorOnScreen();
+            double th = DragThreshold * _dpi;
+            if (Math.Abs(sp.X - _dragStart.X) < th && Math.Abs(sp.Y - _dragStart.Y) < th) return;
             _dragging = true;
             ResetMagnify();
             TipPopup.IsOpen = false;
@@ -809,6 +813,8 @@ public partial class MainWindow : Window
             return;
         }
     }
+
+    static Point CursorOnScreen() { Native.GetCursorPos(out var c); return new Point(c.X, c.Y); }
 
     void Bar_PreviewUp(object s, MouseButtonEventArgs e)
     {
