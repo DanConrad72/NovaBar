@@ -46,6 +46,15 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        int rc = Array.IndexOf(args, "--claude-renew-check"); // dev aid: run the login renewal once, report the outcome
+        if (rc >= 0 && rc + 1 < e.Args.Length)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var outcome = Task.Run(() => ClaudeLogin.RenewAsync(null)).GetAwaiter().GetResult();
+            File.WriteAllText(e.Args[rc + 1], $"claude: {ClaudeLogin.FindClaude() ?? "(not found)"}\noutcome: {outcome}\nms: {sw.ElapsedMilliseconds}\n");
+            Shutdown();
+            return;
+        }
         if (args.Contains("--tidy-desktop")) { Log("tidy: " + DesktopOrganizer.Tidy(args.Contains("--right"))); Shutdown(); return; }
         if (args.Contains("--undo-desktop")) { Log("undo tidy: " + DesktopOrganizer.Undo()); Shutdown(); return; }
 

@@ -551,15 +551,22 @@ public partial class MainWindow : Window
 
     // ───────────────────────────── Claude usage ─────────────────────────────
 
-    public async Task RefreshAiAsync()
+    // When the saved login has run out, Claude Code is asked to renew it (see ClaudeLogin). On its own that
+    // happens at most every 15 minutes, so a login that can't be renewed isn't retried on every refresh;
+    // a click on the meter always tries straight away.
+    DateTime _lastRenew = DateTime.MinValue;
+    bool _signingIn;
+
+    public async Task RefreshAiAsync(bool userAsked = false)
     {
-        if (_aiBusy || App.NoNetwork) return;
+        if (_aiBusy || App.NoNetwork || (_signingIn && !userAsked)) return;
         _aiBusy = true;
         _aiNextTick = _tickCount + Ticks(_cfg.AiRefreshMinutes * 60);
         WatchClaudeActivity();
         try
         {
             var result = await ClaudeUsage.FetchAsync(_cfg.ClaudeConfigDir);
+            if (result.Expired) result = await RenewClaudeLoginAsync(result, userAsked);
             bool rateLimited = result.Error?.StartsWith("Rate", StringComparison.Ordinal) == true;
             if (rateLimited) _aiNextTick = _tickCount + Ticks(Math.Max(10, _cfg.AiRefreshMinutes * 2) * 60);
             // A hiccup (offline for a moment, rate limit, slow server) keeps the last good numbers on screen;
@@ -571,6 +578,34 @@ public partial class MainWindow : Window
             _settings?.OnUsageUpdated();
         }
         finally { _aiBusy = false; }
+    }
+
+    /// <summary>Has Claude Code renew the expired login, then reads the usage again with the new one.</summary>
+    async Task<UsageResult> RenewClaudeLoginAsync(UsageResult expired, bool userAsked)
+    {
+        if (!userAsked && DateTime.Now - _lastRenew < TimeSpan.FromMinutes(15))
+            return _usage is { Expired: true } last ? last : expired; // keep saying why until the next try
+        _lastRenew = DateTime.Now;
+        // numbers still on screen stay there while this runs (a second or two); a message is replaced
+        if (userAsked || AiError.Visibility == Visibility.Visible) ShowAiStatus("Renewing login…");
+        var renewal = await ClaudeLogin.RenewAsync(_cfg.ClaudeConfigDir);
+        if (renewal == ClaudeLogin.Renewal.Renewed)
+        {
+            var again = await ClaudeUsage.FetchAsync(_cfg.ClaudeConfigDir);
+            if (!again.Expired) return again;
+        }
+        if (!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable())
+            return new UsageResult(null, null, "Offline") { Expired = true };
+        return renewal == ClaudeLogin.Renewal.NoClaudeCode
+            ? new UsageResult(null, null, "Login expired · Claude Code not found") { Expired = true }
+            : new UsageResult(null, null, "Signed out · click to sign in") { Expired = true, NeedsSignIn = true };
+    }
+
+    void ShowAiStatus(string text)
+    {
+        AiRows.Visibility = Visibility.Collapsed;
+        AiError.Visibility = Visibility.Visible;
+        AiErrorText.Text = text;
     }
 
     // Claude Code writes its conversation files as you use it: that's the moment usage changes, so refresh then
@@ -620,7 +655,9 @@ public partial class MainWindow : Window
         if (error)
         {
             AiErrorText.Text = u.Error;
-            AiWidget.Tag = $"Claude usage  ·  {u.Error}  ·  click to retry";
+            AiWidget.Tag = u.NeedsSignIn
+                ? "Claude usage  ·  your Claude login has ended  ·  click to sign in again (opens your browser)"
+                : $"Claude usage  ·  {u.Error}  ·  click to retry";
             return;
         }
 
@@ -676,10 +713,30 @@ public partial class MainWindow : Window
         if (changed) SaveConfig();
     }
 
-    void Ai_Click(object s, MouseButtonEventArgs e)
+    async void Ai_Click(object s, MouseButtonEventArgs e)
     {
-        AiErrorText.Text = "Refreshing…";
-        _ = RefreshAiAsync();
+        if (App.NoNetwork) return;
+        if (_usage is { NeedsSignIn: true })
+        {
+            // Renewing didn't work (signed out elsewhere, or the login was revoked): sign in again.
+            if (_signingIn) return;
+            _signingIn = true;
+            ShowAiStatus("Signing in…");
+            try
+            {
+                if (!await ClaudeLogin.SignInAsync(_cfg.ClaudeConfigDir))
+                {
+                    _usage = new UsageResult(null, null, "Couldn't start Claude Code") { Expired = true, NeedsSignIn = true };
+                    UpdateAiWidget(DateTime.Now);
+                    return;
+                }
+            }
+            finally { _signingIn = false; }
+            await RefreshAiAsync(userAsked: true);
+            return;
+        }
+        if (AiError.Visibility == Visibility.Visible) AiErrorText.Text = "Refreshing…";
+        await RefreshAiAsync(userAsked: true);
     }
 
     void OnWinEvent(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)

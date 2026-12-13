@@ -19,7 +19,7 @@ Send people `dist\NovaBar.exe` (about 1.2 MB), or `NovaBar.zip`, which also hold
 | Element | Left-click | Right-click |
 |---|---|---|
 | ✦ launcher | Start menu | NovaBar menu: **Customize dock…**, blur, exit |
-| Claude usage widget | refresh now | |
+| Claude usage widget | refresh now (renews an expired login; signs you in again if needed) | |
 | CPU / RAM widget | The Performance window (see below) | |
 | App icon | open / focus / minimize; with 2+ windows, live previews let you choose one | window list, pin/unpin, close |
 | App icon (hover) | the icon grows smoothly (its neighbours a little) and the dock widens with it; live previews of its windows, like the Windows taskbar. Click one to switch, × or middle-click to close. Only app icons react to hovering: the widgets stay as they are until clicked. Turn the growing off or change how big it gets in Customize → Appearance (*Grow app icons under the mouse*, *Hover size*) | |
@@ -70,7 +70,11 @@ Smart alerts pop up above the dock when RAM stays above 90%, CPU stays pinned, t
 ## Claude usage (session and weekly limits)
 The widget shows your 5-hour **session** limit (with a countdown to reset) and your **weekly** limit (with the reset day). These are the same numbers Claude Code's `/usage` command shows.
 - It uses the login Claude Code already saved on this PC (`%USERPROFILE%\.claude\.credentials.json`). Sign in to Claude Code with your Claude account once and it works.
-- The token is only sent to `api.anthropic.com`. NovaBar never changes or refreshes the token; Claude Code handles that. If the widget says "Login expired", open Claude Code once.
+- The token is only sent to `api.anthropic.com`.
+- **It keeps working when Claude Code and Claude Desktop are closed.** The saved login only lasts a few hours. When it runs out, NovaBar asks Claude Code to renew it: it runs `claude mcp get novabar-login-check` with no window. That command sends no prompt, so it costs none of your usage. It connects to nothing and finishes in a second or two. Claude Code does the renewal itself, with its own lock, so NovaBar never writes your login. While it works the widget says "Renewing login…". If a renewal fails, NovaBar tries again at most every 15 minutes, or right away when you click the widget.
+  - Claude Code's program is found in `%USERPROFILE%\.local\bin`, on PATH (including npm's `claude.cmd`), or inside the Claude Code extension for VS Code, Cursor or Windsurf.
+  - If the login can't be renewed (you signed out, or it was revoked), the widget says **"Signed out · click to sign in"**. Clicking it opens a small window that runs `claude auth login`, which signs you in through your browser. The numbers come back by themselves when you're done.
+  - Claude Desktop isn't needed and isn't used. It keeps its own, separate login, which NovaBar can't use.
 - It refreshes every minute by default (adjustable), and also right away while you're using Claude Code (at most every 30 seconds). If a refresh fails for a moment, the last numbers stay on screen. Click the widget to refresh now.
 - One alert when you pass 80% of the session limit, and one at 75% of the weekly limit. Each shows once per limit period (even if NovaBar restarts) and comes back only after that limit resets.
 - The usage service is an unofficial endpoint that Claude Code itself uses. If Anthropic changes it, the widget will show "Usage unavailable".
@@ -114,6 +118,7 @@ Everything is stored in `%APPDATA%\NovaBar\config.json`. You can still edit that
 - `NovaBar.exe --restore`: bring the Windows taskbar back if NovaBar was killed instead of exited.
 - `NovaBar.exe --safe`: run without hiding the Windows taskbar or reserving screen space.
 - `NovaBar.exe --no-network`: no Claude usage or weather requests.
+- `NovaBar.exe --claude-renew-check out.txt`: run the Claude login renewal once and write which `claude` was used and what happened. It doesn't read your usage.
 
 ## Why it uses so little RAM and storage
 - Native WPF/.NET app with no Electron and no bundled browser: a single **1.2 MB** `NovaBar.exe`.

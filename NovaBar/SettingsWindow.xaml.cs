@@ -63,7 +63,7 @@ public partial class SettingsWindow : Window
         cc.Children.Add(usageBox);
         cc.Children.Add(SliderRow("Refresh every", 1, 30, C.AiRefreshMinutes, "{0:0} min", v => { C.AiRefreshMinutes = (int)Math.Round(v); _main.SettingsChanged(); }));
         var refresh = new Button { Content = "Refresh now", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
-        refresh.Click += async (_, _) => { _usageStatus.Text = "Refreshing…"; await _main.RefreshAiAsync(); };
+        refresh.Click += async (_, _) => { _usageStatus.Text = "Refreshing…"; await _main.RefreshAiAsync(userAsked: true); };
         cc.Children.Add(refresh);
         OnUsageUpdated();
 
@@ -423,7 +423,11 @@ public partial class SettingsWindow : Window
         }
         if (u.Error != null && u.Session == null && u.Weekly == null)
         {
-            _usageStatus.Text = $"⚠  {u.Error}\nNovaBar reads the login Claude Code saved at:\n{credPath}\nOpen Claude Code and sign in with your Claude account, then press Refresh now.";
+            _usageStatus.Text = u.NeedsSignIn
+                ? $"⚠  Your Claude login has ended and couldn't be renewed.\nClick the usage meter on the dock to sign in again (it opens your browser), then the numbers come back by themselves."
+                : u.Expired
+                ? $"⚠  {u.Error}\nNovaBar renews the login Claude Code saved at:\n{credPath}\nby asking Claude Code to do it (no usage is spent). Press Refresh now to try again."
+                : $"⚠  {u.Error}\nNovaBar reads the login Claude Code saved at:\n{credPath}\nOpen Claude Code and sign in with your Claude account, then press Refresh now.";
             return;
         }
         var now = DateTime.Now;
