@@ -67,6 +67,29 @@ He hides with the dock during full-screen games and videos and stops completely 
 
 Smart alerts pop up above the dock when RAM stays above 90%, CPU stays pinned, the battery drops to 20% or lower, or an event starts within 10 minutes.
 
+## Screen mirroring (watch your PC on your phone)
+Customize → **Screen mirroring** → **Start mirroring** shows a QR code. Scan it with your phone's camera, check that the 4-digit code on the phone matches the one NovaBar shows on the PC, and click **Allow**. The phone's browser then shows your screen live (with the mouse pointer); pinch to zoom, tap for *Full screen*. No app is needed on the phone, and nothing goes through the internet: the picture goes straight from the PC to the phone over your own Wi-Fi.
+- **Picture:** *Smooth* (smaller, up to 12 frames a second), *Balanced* (1280 px wide, up to 8) or *Sharp* (full size, up to 5). Frames are only made while the phone is watching, and an unchanged screen isn't sent again.
+- **Stop by itself after:** 15 min, 30 min, 1 hour or 2 hours.
+
+It's built to be safe:
+- **Off until you press Start.** Nothing listens on the network and nothing captures the screen until then.
+- **Private networks only.** It refuses to start on a network Windows treats as *Public* (café, airport, hotel Wi-Fi). If your home Wi-Fi is set to Public, change it in Settings → Network & internet → Wi-Fi → your network → *Network profile type: Private*. It only answers devices on the same local network as the PC.
+- **You approve every phone.** The QR code holds a random one-time code that's replaced every 3 minutes and only works while Customize shows it. Nothing is shown until you click **Allow** on the PC, and both screens show the same 4-digit code so you can tell it's your phone. If you don't answer within 60 seconds, the answer is no. One phone at a time.
+- **View only.** The phone can't click, type or open anything; NovaBar has no code to accept input from it.
+- **Stopped from Customize.** While a phone watches, Customize → Screen mirroring shows who's watching, with **Stop mirroring**. There's no on-screen badge (reopen Customize from the tray icon or the dock's menu). As safety nets it also ends by itself at the time limit, when you lock the PC or the screen turns off, when the phone closes the page or stops watching for 30 seconds, and when NovaBar exits.
+- **Locked down.** The phone gets its own random key, tied to its address. After 10 wrong codes or keys, mirroring shuts down. The page runs only its own script under a strict Content-Security-Policy, and requests that don't name the PC's address are refused, so websites can't reach it.
+- The first time, Windows may ask whether NovaBar may use the network: allow **Private networks** only. The picture travels unencrypted inside your home network, one more reason it never runs on public Wi-Fi.
+
+### Android phone → this PC
+Pick **Direction: Android phone → this PC** in the same card. A phone's web browser can't share the phone's screen (Chrome on Android and Safari on iPhone don't support it), so this uses Windows' own Miracast receiver, the **Wireless Display** app, instead of a QR code:
+1. **One-time setup:** NovaBar shows *Open Optional features*. Choose *View features* (or *Add a feature*), search for **Wireless Display** and install it. NovaBar notices when it's there.
+2. Press **Start receiving**. Windows' Wireless Display window opens and waits.
+3. On the phone, swipe down from the top and tap **Smart View**, **Screen cast**, **Cast** or **Wireless projection** (the name depends on the phone), and choose your PC's name.
+4. Windows asks whether to allow the phone. Allow it only if it's your own phone, and type the PIN if one is shown.
+
+Safety: the PC can only be found for casting while the Wireless Display window is open, and NovaBar closes it when you press **Stop receiving** in Customize and, as safety nets, at the time limit, when you lock the PC and when NovaBar exits. For the most safety, *Open projection settings* and choose to be asked every time and to always require a PIN. NovaBar never changes those settings or installs anything by itself. Works with most Samsung, Xiaomi, OnePlus, Oppo, Motorola and Huawei phones; Google Pixel phones and iPhones can't cast to Windows, and the PC's Wi-Fi must support Miracast.
+
 ## Claude usage (session and weekly limits)
 The widget shows your 5-hour **session** limit (with a countdown to reset) and your **weekly** limit (with the reset day). These are the same numbers Claude Code's `/usage` command shows.
 - It uses the login Claude Code already saved on this PC (`%USERPROFILE%\.claude\.credentials.json`). Sign in to Claude Code with your Claude account once and it works.
@@ -95,6 +118,7 @@ Right-click the launcher and choose **Customize dock…**. Every change applies 
   - **Naming new items:** while the desktop icons are hidden, Windows can't show the name box after *New → Folder* (or any other New item), so NovaBar shows its own: the item's icon with its name ready to type over. **Enter** saves, **Esc** keeps the default name, clicking elsewhere saves what you typed. Then the icon pops and arcs into the drawer, and the drawer tab flashes as it catches it.
   - **Quick notes:** a small notepad at the bottom, saved automatically (to `%APPDATA%\NovaBar\notes.txt`).
 - **Desktop icons:** see which group each desktop icon belongs to, then **Tidy desktop now** to line them up in neat columns (System, Development, Games, Creative, Office, Entertainment, Internet, Other apps, Folders, Documents). Icons are only repositioned, never moved into folders, renamed or deleted. **Undo** restores the layout you had before your first tidy. Options: line up on the right side, and keep it tidy automatically when icons are added. Also in the dock's right-click menu.
+- **Screen mirroring:** show this PC's screen on your phone by scanning a QR code, or an Android phone's screen on this PC (see *Screen mirroring* above).
 - **Behavior:** hide the Windows taskbar, reserve screen space, smart alerts, 24-hour clock, start with Windows, weather.
 
 Everything is stored in `%APPDATA%\NovaBar\config.json`. You can still edit that file by hand; changes apply when you save.

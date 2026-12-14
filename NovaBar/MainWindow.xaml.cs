@@ -235,6 +235,8 @@ public partial class MainWindow : Window
 
     public void Cleanup()
     {
+        _mirror?.Stop(null);
+        _receiver?.Stop(null); // don't leave the PC open for casting after NovaBar exits
         _tick.Stop();
         _statsTimer.Stop();
         _preview?.HidePreview();
@@ -520,6 +522,9 @@ public partial class MainWindow : Window
         _idle = idle;
         if (idle)
         {
+            // Never keep showing the screen to a phone while the PC is locked or its screen is off.
+            _mirror?.Stop("It stopped because the PC was locked or the screen turned off.", toast: true);
+            _receiver?.Stop("It stopped because the PC was locked or the screen turned off.", toast: true);
             HidePreview();
             _tick.Stop();
             _statsTimer.Stop();
@@ -1889,6 +1894,16 @@ public partial class MainWindow : Window
     }
 
     // ── API used by the Customize window ──
+
+    ScreenMirror? _mirror;
+    /// <summary>Screen mirroring to a phone. Created the first time Customize shows it; idle (no server,
+    /// no capture) until you press Start.</summary>
+    internal ScreenMirror Mirror => _mirror ??= new ScreenMirror(this);
+    internal bool SettingsOpen => _settings != null;
+    PhoneReceiver? _receiver;
+    /// <summary>Android phone → this PC, through Windows' Wireless Display app. Idle until you press Start.</summary>
+    internal PhoneReceiver Receiver => _receiver ??= new PhoneReceiver(this);
+    internal void ShowMirrorToast(string title, string sub) => ShowToast(title, sub, null, null);
 
     public void OpenSettings()
     {

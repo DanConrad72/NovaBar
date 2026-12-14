@@ -121,6 +121,15 @@ public sealed class Config
     public List<string> DrawerCollapsed { get; set; } = new();
     public bool DrawerNotesOpen { get; set; } = true;
 
+    // screen mirroring (watch this PC's screen on a phone; off until you press Start)
+    /// <summary>"smooth" (more frames, smaller picture), "balanced" or "sharp" (full size, fewer frames).</summary>
+    public string MirrorQuality { get; set; } = "balanced";
+    /// <summary>"toPhone" (this PC's screen on a phone, by QR code) or "toPc" (an Android phone's screen on this PC,
+    /// through Windows' Wireless Display app).</summary>
+    public string MirrorDirection { get; set; } = "toPhone";
+    /// <summary>Mirroring stops by itself after this many minutes: 15, 30, 60 or 120.</summary>
+    public int MirrorMinutes { get; set; } = 30;
+
     // Claude usage
     /// <summary>Background refresh; NovaBar also refreshes right away while Claude Code is being used.</summary>
     public int AiRefreshMinutes { get; set; } = 1;
@@ -166,6 +175,9 @@ public sealed class Config
             Version = 2;
         }
         AiRefreshMinutes = Math.Clamp(AiRefreshMinutes, 1, 60);
+        if (MirrorQuality is not ("smooth" or "balanced" or "sharp")) MirrorQuality = "balanced";
+        if (MirrorMinutes is not (15 or 30 or 60 or 120)) MirrorMinutes = 30;
+        if (MirrorDirection is not ("toPhone" or "toPc")) MirrorDirection = "toPhone";
         DrawerFavorites ??= new();
         DrawerCustomGroups ??= new();
         DrawerGroupOf ??= new();

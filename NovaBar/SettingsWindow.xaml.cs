@@ -110,6 +110,25 @@ public partial class SettingsWindow : Window
             v => { C.DesktopAutoTidy = v; _main.SettingsChanged(); _main.ApplyDesktopAutoTidy(); }));
         BuildDesktopGroups();
 
+        // Screen mirroring
+        var mc = Card("Screen mirroring", "Show this PC's screen on your phone, or your Android phone's screen on this PC. " +
+                                          "It stays on your own network: nothing goes through the internet.");
+        mc.Children.Add(Row("Direction", Choice(C.MirrorDirection, [("toPhone", "This PC → phone"), ("toPc", "Android phone → this PC")],
+            v => { C.MirrorDirection = v; _main.SettingsChanged(); BuildMirror(); })));
+        mc.Children.Add(_mirrorPanel);
+        mc.Children.Add(Row("Stop by itself after", Choice(C.MirrorMinutes.ToString(Inv), [("15", "15 min"), ("30", "30 min"), ("60", "1 hour"), ("120", "2 hours")],
+            v => { C.MirrorMinutes = int.Parse(v, Inv); _main.SettingsChanged(); })));
+        _main.Mirror.Changed += OnMirrorChanged;
+        _main.Receiver.Changed += OnMirrorChanged;
+        Activated += (_, _) => OnMirrorChanged(); // back from Windows Settings: the Wireless Display feature may be installed now
+        Closed += (_, _) =>
+        {
+            _main.Mirror.Changed -= OnMirrorChanged;
+            _main.Receiver.Changed -= OnMirrorChanged;
+            _main.Mirror.SettingsClosed(); // the code is only good while it's on screen here
+        };
+        BuildMirror();
+
         // Behavior
         var bc = Card("Behavior");
         bc.Children.Add(Toggle("Hide the Windows taskbar", C.HideWindowsTaskbar, v => { C.HideWindowsTaskbar = v; _main.SettingsChanged(shell: true); }));
@@ -408,6 +427,245 @@ public partial class SettingsWindow : Window
             Grid.SetColumn(names, 1);
             row.Children.Add(names);
             _desktopGroups.Children.Add(row);
+        }
+    }
+
+    // ── screen mirroring ──
+
+    readonly StackPanel _mirrorPanel = new();
+    TextBlock? _mirrorTime;
+    string _mirrorKey = "";
+
+    static readonly string[] MirrorSafety =
+    {
+        "Only on networks Windows treats as private, like your home Wi-Fi. Never on public Wi-Fi.",
+        "Each code works once. Nothing is shown until you click Allow on this PC, after checking the 4-digit code matches the phone's.",
+        "View only: the phone can't click, type or open anything. One phone at a time.",
+        "You stop it here, in Customize. As safety nets it also stops by itself at the time limit, when you lock the PC, or when the phone closes the page.",
+    };
+
+    string MirrorKey()
+    {
+        var m = _main.Mirror;
+        var r = _main.Receiver;
+        return $"{C.MirrorDirection}|{m.State}|{m.Url}|{m.Note}|{m.ViewerName}|{r.Running}|{r.Note}|{r.Installed}";
+    }
+
+    void OnMirrorChanged()
+    {
+        if (MirrorKey() != _mirrorKey) BuildMirror();
+        else UpdateMirrorTime();
+    }
+
+    /// <summary>The phone→PC side is shown while it's receiving, or when it's chosen and this PC isn't mirroring to a phone.</summary>
+    bool ShowingReceiver => _main.Receiver.Running || (_main.Mirror.State == ScreenMirror.Phase.Off && C.MirrorDirection == "toPc");
+
+    void AddNote(string text) => _mirrorPanel.Children.Add(new Border
+    {
+        Background = new SolidColorBrush(Color.FromArgb(0x1F, 0xFF, 0xB0, 0x20)), CornerRadius = new CornerRadius(9),
+        Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 0, 0, 10),
+        Child = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xD2, 0x8A)) },
+    });
+
+    void AddLines(IEnumerable<string> lines, string bullet = "•  ")
+    {
+        var panel = new StackPanel { Margin = new Thickness(0, 6, 0, 6) };
+        foreach (var line in lines)
+            panel.Children.Add(new TextBlock { Text = bullet + line, Foreground = Dim, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 0, 0) });
+        _mirrorPanel.Children.Add(panel);
+    }
+
+    static void OpenSettingsPage(string uri)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri) { UseShellExecute = true })?.Dispose(); }
+        catch (Exception ex) { App.Log(ex.Message); }
+    }
+
+    /// <summary>Android phone → this PC, through Windows' Wireless Display app.</summary>
+    void BuildReceiver()
+    {
+        var r = _main.Receiver;
+        string pc = PhoneReceiver.PcName;
+        if (r.Note != null) AddNote(r.Note);
+        if (r.Running)
+        {
+            var title = new StackPanel { Orientation = Orientation.Horizontal };
+            title.Children.Add(new System.Windows.Shapes.Ellipse { Width = 9, Height = 9, Fill = new SolidColorBrush(Color.FromRgb(0xFF, 0x5A, 0x5A)), Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
+            title.Children.Add(new TextBlock { Text = $"Receiving: your phone can now cast to “{pc}”", FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            _mirrorPanel.Children.Add(title);
+            _mirrorTime = new TextBlock { Foreground = Dim, Margin = new Thickness(0, 4, 0, 0) };
+            _mirrorPanel.Children.Add(_mirrorTime);
+            AddLines(new[]
+            {
+                $"On your Android phone, swipe down from the top and tap Smart View, Screen cast, Cast or Wireless projection (the name depends on the phone), then choose “{pc}”.",
+                "Windows asks whether to allow the phone. Allow it only if it's your own phone, and type the PIN if one is shown.",
+            });
+            var stop = new Button
+            {
+                Content = "Stop receiving", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 8),
+                Background = new SolidColorBrush(Color.FromArgb(0xC0, 0xE5, 0x48, 0x4D)),
+            };
+            stop.Click += (_, _) => r.Stop(null);
+            _mirrorPanel.Children.Add(stop);
+            return;
+        }
+        if (!r.Installed)
+        {
+            _mirrorPanel.Children.Add(new TextBlock { Text = "One-time setup: add Windows' free Wireless Display feature", FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            _mirrorPanel.Children.Add(new TextBlock
+            {
+                Text = "Windows shows a phone's screen with its own Wireless Display app. In Optional features, choose View features (or Add a feature), " +
+                       "search for “Wireless Display” and install it. It takes a minute or two; then come back here.",
+                Foreground = Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0),
+            });
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 8) };
+            var open = new Button { Content = "Open Optional features", Background = (Brush)FindResource("AccentBrush") };
+            open.Click += (_, _) => OpenSettingsPage("ms-settings:optionalfeatures");
+            var again = new Button { Content = "Check again", Margin = new Thickness(8, 0, 0, 0) };
+            again.Click += (_, _) => BuildMirror();
+            buttons.Children.Add(open);
+            buttons.Children.Add(again);
+            _mirrorPanel.Children.Add(buttons);
+            return;
+        }
+        var start = new Button { Content = "Start receiving", HorizontalAlignment = HorizontalAlignment.Left, Background = (Brush)FindResource("AccentBrush") };
+        start.Click += (_, _) => r.Start();
+        _mirrorPanel.Children.Add(start);
+        AddLines(new[]
+        {
+            "Press Start receiving. Windows' Wireless Display window opens and waits for your phone.",
+            $"On your Android phone, swipe down from the top and tap Smart View, Screen cast, Cast or Wireless projection (the name depends on the phone). Choose “{pc}”.",
+            "Windows asks whether to allow the phone. Allow it only if it's your own phone, and type the PIN if one is shown.",
+        });
+        AddLines(new[]
+        {
+            "Your PC can only be found for casting while the Wireless Display window is open. NovaBar closes it when you press Stop here and, as safety nets, at the time limit, when you lock the PC, and when NovaBar exits.",
+            "Safest: in Windows' projection settings, choose to be asked every time and to always require a PIN.",
+            "Works with most Samsung, Xiaomi, OnePlus, Oppo, Motorola and Huawei phones. Google Pixel phones and iPhones can't cast to Windows. The PC's Wi-Fi must support Miracast; the Wireless Display window tells you if it doesn't.",
+        });
+        var settings = new Button { Content = "Open projection settings", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8) };
+        settings.Click += (_, _) => OpenSettingsPage("ms-settings:project");
+        _mirrorPanel.Children.Add(settings);
+    }
+
+    void BuildMirror()
+    {
+        var m = _main.Mirror;
+        _mirrorKey = MirrorKey();
+        _mirrorPanel.Children.Clear();
+        _mirrorTime = null;
+        if (ShowingReceiver)
+        {
+            BuildReceiver();
+            UpdateMirrorTime();
+            return;
+        }
+        if (m.Note != null) AddNote(m.Note);
+
+        switch (m.State)
+        {
+            case ScreenMirror.Phase.Off:
+            {
+                var start = new Button { Content = "Start mirroring", HorizontalAlignment = HorizontalAlignment.Left, Background = (Brush)FindResource("AccentBrush") };
+                start.Click += (_, _) => m.Start();
+                _mirrorPanel.Children.Add(start);
+                AddLines(MirrorSafety);
+                break;
+            }
+            case ScreenMirror.Phase.Waiting:
+            {
+                var bmp = QrCode.ToBitmap(QrCode.Encode(m.Url!));
+                int side = bmp.PixelWidth * Math.Max(4, 200 / bmp.PixelWidth); // whole pixels per module: crisp
+                var img = new Image { Source = bmp, Width = side, Height = side, Stretch = Stretch.Uniform, ToolTip = "Scan with your phone's camera" };
+                RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.NearestNeighbor);
+                var qr = new Border { Background = Brushes.White, CornerRadius = new CornerRadius(10), Child = img, VerticalAlignment = VerticalAlignment.Top };
+
+                var info = new StackPanel { Margin = new Thickness(18, 0, 0, 0) };
+                info.Children.Add(new TextBlock { Text = "Scan this with your phone's camera", FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+                info.Children.Add(new TextBlock { Text = $"Your phone must be on the same {m.NetworkKind}: “{m.NetworkName}”. Then click Allow when this PC asks.", Foreground = Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
+                _mirrorTime = new TextBlock { Foreground = Dim, FontSize = 12, Margin = new Thickness(0, 8, 0, 0) };
+                info.Children.Add(_mirrorTime);
+                var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+                var fresh = new Button { Content = "New code" };
+                fresh.Click += (_, _) => m.NewCode();
+                var cancel = new Button { Content = "Cancel", Margin = new Thickness(8, 0, 0, 0) };
+                cancel.Click += (_, _) => m.Stop(null);
+                buttons.Children.Add(fresh);
+                buttons.Children.Add(cancel);
+                info.Children.Add(buttons);
+                info.Children.Add(new TextBlock { Text = "Or type this address in the phone's browser:", Foreground = Dim, FontSize = 12, Margin = new Thickness(0, 12, 0, 4) });
+                info.Children.Add(new TextBox { Text = m.Url, IsReadOnly = true, FontSize = 12 });
+                info.Children.Add(new TextBlock
+                {
+                    Text = "Page won't open on the phone? If Windows asks about its firewall, allow NovaBar on Private networks only.",
+                    Foreground = Dim, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0),
+                });
+
+                var g = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                g.ColumnDefinitions.Add(new ColumnDefinition());
+                Grid.SetColumn(info, 1);
+                g.Children.Add(qr);
+                g.Children.Add(info);
+                _mirrorPanel.Children.Add(g);
+                break;
+            }
+            case ScreenMirror.Phase.Asking:
+            {
+                _mirrorPanel.Children.Add(new TextBlock { Text = "Waiting for your answer…", FontWeight = FontWeights.SemiBold });
+                _mirrorPanel.Children.Add(new TextBlock
+                {
+                    Text = "A window on this PC asks whether to let the phone watch. Allow it only if its 4-digit code matches the one on your phone.",
+                    Foreground = Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0),
+                });
+                var cancel = new Button { Content = "Cancel", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 8) };
+                cancel.Click += (_, _) => m.Stop(null);
+                _mirrorPanel.Children.Add(cancel);
+                break;
+            }
+            case ScreenMirror.Phase.Live:
+            {
+                var title = new StackPanel { Orientation = Orientation.Horizontal };
+                title.Children.Add(new System.Windows.Shapes.Ellipse { Width = 9, Height = 9, Fill = new SolidColorBrush(Color.FromRgb(0xFF, 0x5A, 0x5A)), Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
+                title.Children.Add(new TextBlock { Text = $"Mirroring to {m.ViewerName} ({m.ViewerIp})", FontWeight = FontWeights.SemiBold });
+                _mirrorPanel.Children.Add(title);
+                _mirrorTime = new TextBlock { Foreground = Dim, Margin = new Thickness(0, 4, 0, 0) };
+                _mirrorPanel.Children.Add(_mirrorTime);
+                var stop = new Button
+                {
+                    Content = "Stop mirroring", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 8),
+                    Background = new SolidColorBrush(Color.FromArgb(0xC0, 0xE5, 0x48, 0x4D)),
+                };
+                stop.Click += (_, _) => m.Stop(null);
+                _mirrorPanel.Children.Add(stop);
+                break;
+            }
+        }
+        _mirrorPanel.Children.Add(Row("Picture", Choice(C.MirrorQuality, [("smooth", "Smooth"), ("balanced", "Balanced"), ("sharp", "Sharp")],
+            v => { C.MirrorQuality = v; _main.SettingsChanged(); _main.Mirror.SetQuality(v); })));
+        UpdateMirrorTime();
+    }
+
+    void UpdateMirrorTime()
+    {
+        if (_mirrorTime == null) return;
+        var m = _main.Mirror;
+        var now = DateTime.Now;
+        if (ShowingReceiver)
+        {
+            var r = _main.Receiver;
+            int left = (int)Math.Ceiling(Math.Max(0, (r.EndsAt - now).TotalMinutes));
+            _mirrorTime.Text = $"Stops by itself at {r.EndsAt.ToString(C.Use24HourClock ? "HH:mm" : "h:mm tt", Inv)} ({left} min left).";
+        }
+        else if (m.State == ScreenMirror.Phase.Waiting)
+        {
+            var left = m.CodeExpiresAt > now ? m.CodeExpiresAt - now : TimeSpan.Zero;
+            _mirrorTime.Text = $"For your safety the code changes in {(int)left.TotalMinutes}:{left.Seconds:00}.";
+        }
+        else if (m.State == ScreenMirror.Phase.Live)
+        {
+            int min = (int)Math.Ceiling(Math.Max(0, (m.EndsAt - now).TotalMinutes));
+            _mirrorTime.Text = $"Stops by itself at {m.EndsAt.ToString(C.Use24HourClock ? "HH:mm" : "h:mm tt", Inv)} ({min} min left). View only.";
         }
     }
 
