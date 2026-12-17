@@ -92,6 +92,26 @@ Pick **Direction: Android phone → this PC** in the same card. A phone's web br
 
 Safety: the PC can only be found for casting while the Wireless Display window is open, and NovaBar closes it when you press **Stop receiving** in Customize and, as safety nets, at the time limit, when you lock the PC and when NovaBar exits. For the most safety, *Open projection settings* and choose to be asked every time and to always require a PIN. NovaBar never changes those settings or installs anything by itself. Works with most Samsung, Xiaomi, OnePlus, Oppo, Motorola and Huawei phones; Google Pixel phones and iPhones can't cast to Windows, and the PC's Wi-Fi must support Miracast.
 
+## File converter (double-click with the mouse wheel)
+Double-click a file with the mouse wheel in File Explorer, on the desktop or in the desktop drawer, and a wheel of file types pops up right there. Point at a type to see what you'll get, then click it (or roll the mouse wheel to move around and press Enter). The converted file takes the original's place, with the same name and the new extension, and the original goes to the Recycle Bin, so you can always get it back.
+
+| From | To | Done with |
+|---|---|---|
+| Word, RTF, OpenDocument, text, web page | Word (.docx), PDF, text, RTF, OpenDocument, Word 97, web page | Microsoft Word |
+| PDF | Word (.docx), text, RTF, OpenDocument | Microsoft Word (it rebuilds the pages, so the layout may shift a little) |
+| Excel, CSV, OpenDocument | Excel (.xlsx), PDF, CSV, Excel 97, OpenDocument | Microsoft Excel |
+| PowerPoint, OpenDocument | PowerPoint (.pptx), PDF, PowerPoint 97, OpenDocument | Microsoft PowerPoint |
+| PNG, JPEG, BMP, GIF, TIFF, icon (and WebP or HEIC with Windows' image extensions) | PNG, JPEG, PDF, BMP, GIF, TIFF, icon | Windows itself |
+| MP4, MKV, MOV, AVI, WebM, WMV… | MP4, MKV, MOV, WebM, AVI, animated GIF, MP3 (sound only) | [ffmpeg](https://ffmpeg.org) (`winget install ffmpeg`) |
+| MP3, WAV, M4A, FLAC, OGG… | MP3, WAV, M4A, FLAC, OGG | ffmpeg |
+
+Customize → **File converter** shows which of these your PC can do, and switches the whole feature off.
+
+How it stays safe:
+- **Nothing is lost:** the original goes to the Recycle Bin. On a drive without one (some USB sticks), Windows asks before deleting it. NovaBar never overwrites another file: if *report.docx* already exists next to *report.pdf*, it stops and says so. A file that's open in another app isn't touched.
+- **Office runs hidden, read-only and with macros off.** It works on a private copy of your file, and an Office window you already had open is never closed. If Office stops answering for 5 minutes, NovaBar ends only the copy of Office it started itself.
+- **Everything happens on this PC.** Nothing is uploaded, and the mouse watcher only looks at middle-button presses over File Explorer and the desktop. It never blocks a click, and it reads no keys and no other clicks.
+
 ## Claude usage (session and weekly limits)
 The widget shows your 5-hour **session** limit (with a countdown to reset) and your **weekly** limit (with the reset day). These are the same numbers Claude Code's `/usage` command shows.
 - It uses the login Claude Code already saved on this PC (`%USERPROFILE%\.claude\.credentials.json`). Sign in to Claude Code with your Claude account once and it works.
@@ -121,6 +141,7 @@ Right-click the launcher and choose **Customize dock…**. Every change applies 
   - **Quick notes:** a small notepad at the bottom, saved automatically (to `%APPDATA%\NovaBar\notes.txt`).
 - **Desktop icons:** see which group each desktop icon belongs to, then **Tidy desktop now** to line them up in neat columns (System, Development, Games, Creative, Office, Entertainment, Internet, Other apps, Folders, Documents). Icons are only repositioned, never moved into folders, renamed or deleted. **Undo** restores the layout you had before your first tidy. Options: line up on the right side, and keep it tidy automatically when icons are added. Also in the dock's right-click menu.
 - **Screen mirroring:** show this PC's screen on your phone by scanning a QR code, or an Android phone's screen on this PC (see *Screen mirroring* above).
+- **File converter:** double-click a file with the mouse wheel to turn it into another type (see *File converter* above), or switch it off.
 - **Behavior:** hide the Windows taskbar, reserve screen space, smart alerts, 24-hour clock, start with Windows, weather.
 
 Everything is stored in `%APPDATA%\NovaBar\config.json`. You can still edit that file by hand; changes apply when you save.

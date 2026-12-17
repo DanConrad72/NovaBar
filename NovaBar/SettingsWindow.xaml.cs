@@ -129,6 +129,21 @@ public partial class SettingsWindow : Window
         };
         BuildMirror();
 
+        // File converter
+        var fc = Card("File converter", "Double-click a file with the mouse wheel (in File Explorer, on the desktop or in the drawer) and pick a type " +
+                                        "from the wheel that pops up: PDF ↔ Word, Excel → CSV, PNG ↔ JPEG, MP4 → MP3 and more. The converted file takes the " +
+                                        "original's place, and the original goes to the Recycle Bin, so you can always get it back. Everything stays on this PC.");
+        fc.Children.Add(Toggle("Double-click the mouse wheel on a file to convert it", C.FileConverter,
+            v => { C.FileConverter = v; _main.SettingsChanged(); _main.ApplyFileConverter(); }));
+        var abilities = new StackPanel { Margin = new Thickness(0, 4, 0, 2) };
+        foreach (var (what, ok, how) in FileConverter.Abilities())
+            abilities.Children.Add(new TextBlock
+            {
+                Text = $"{(ok ? "✓" : "–")}  {what}: {how}", FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 0, 0),
+                Foreground = ok ? Dim : new SolidColorBrush(Color.FromRgb(0xF5, 0xB0, 0x41)),
+            });
+        fc.Children.Add(abilities);
+
         // Behavior
         var bc = Card("Behavior");
         bc.Children.Add(Toggle("Hide the Windows taskbar", C.HideWindowsTaskbar, v => { C.HideWindowsTaskbar = v; _main.SettingsChanged(shell: true); }));

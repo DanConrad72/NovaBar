@@ -302,6 +302,15 @@ internal sealed partial class DrawerWindow
             OpenItem(path);
         };
         el.MouseRightButtonUp += (_, e) => { e.Handled = true; ShowItemMenu(name, path, kind, el); };
+        // double-click with the mouse wheel: the convert wheel (the drawer stays out while it's up)
+        el.MouseDown += (_, e) =>
+        {
+            if (e.ChangedButton != MouseButton.Middle || e.ClickCount != 2 || virtualItem || !_main.FileConverterOn || !File.Exists(path)) return;
+            e.Handled = true;
+            bool wasPinned = _pinned;
+            _pinned = true;
+            ConvertWheel.Open(path, () => _pinned = wasPinned);
+        };
     }
 
     void ShowItemMenu(string name, string path, Kind kind, FrameworkElement el)

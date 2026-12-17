@@ -129,7 +129,7 @@ public partial class MainWindow : Window
             (_, _) => Dispatcher.BeginInvoke(() => UpdateQuick(full: true));
         UpdateClock(DateTime.Now);
         ApplyShellMode();
-        if (App.SnapshotPath == null) { WatchShellStartup(); ApplyDesktopAutoTidy(); ApplyDrawer(); ApplyDesktopClock(); Dispatcher.BeginInvoke(ApplyPet, DispatcherPriority.ApplicationIdle); }
+        if (App.SnapshotPath == null) { WatchShellStartup(); ApplyDesktopAutoTidy(); ApplyDrawer(); ApplyDesktopClock(); ApplyFileConverter(); Dispatcher.BeginInvoke(ApplyPet, DispatcherPriority.ApplicationIdle); }
         if (App.SnapshotPath != null)
         {
             // placeholder numbers, only for checking the layout in a rendered image
@@ -249,6 +249,9 @@ public partial class MainWindow : Window
         _pet = _girl = _boy = null;
         _deskClock?.Close();
         _deskClock = null;
+        _wheelWatch?.Dispose();
+        _wheelWatch = null;
+        ConvertWheel.Current?.Abandon();
         if (_hwnd != IntPtr.Zero) Native.WTSUnRegisterSessionNotification(_hwnd);
         if (_powerNotify != IntPtr.Zero) Native.UnregisterPowerSettingNotification(_powerNotify);
         foreach (var h in _hooks) if (h != IntPtr.Zero) Native.UnhookWinEvent(h);
@@ -2002,6 +2005,37 @@ public partial class MainWindow : Window
         if (trim) Native.TrimMemory();
     }
 
+    // ───────────────────────────── file converter ─────────────────────────────
+
+    MiddleDoubleClick? _wheelWatch;
+    bool _findingFile;
+
+    internal bool FileConverterOn => _cfg.FileConverter;
+
+    /// <summary>Watches for a mouse-wheel double-click on files only while the converter is switched on.</summary>
+    public void ApplyFileConverter()
+    {
+        bool on = _cfg.FileConverter && App.SnapshotPath == null && _hwnd != IntPtr.Zero;
+        if (on && _wheelWatch == null)
+            _wheelWatch = new MiddleDoubleClick((x, y) => Dispatcher.BeginInvoke(() => OnWheelDoubleClick(x, y)));
+        else if (!on && _wheelWatch != null)
+        {
+            _wheelWatch.Dispose();
+            _wheelWatch = null;
+        }
+    }
+
+    async void OnWheelDoubleClick(int x, int y)
+    {
+        if (_findingFile || !_cfg.FileConverter) return;
+        _findingFile = true;
+        try
+        {
+            if (await ShellFileAt.FindAsync(x, y) is { } path && _cfg.FileConverter) ConvertWheel.Open(path);
+        }
+        finally { _findingFile = false; }
+    }
+
     // ───────────────────────────── desktop clock ─────────────────────────────
 
     DesktopClock? _deskClock;
@@ -2061,7 +2095,7 @@ public partial class MainWindow : Window
     {
         ApplyLayout();
         ApplyAppearance();
-        if (_hwnd != IntPtr.Zero) { ApplyDrawer(); ApplyPet(); ApplyDesktopClock(); }
+        if (_hwnd != IntPtr.Zero) { ApplyDrawer(); ApplyPet(); ApplyDesktopClock(); ApplyFileConverter(); }
         if (shell) ApplyShellMode();
         RefreshWindows();
         _lastClockKey = "";

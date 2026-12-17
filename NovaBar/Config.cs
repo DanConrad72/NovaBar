@@ -130,6 +130,9 @@ public sealed class Config
     /// <summary>Mirroring stops by itself after this many minutes: 15, 30, 60 or 120.</summary>
     public int MirrorMinutes { get; set; } = 30;
 
+    /// <summary>Double-click a file with the mouse wheel (Explorer, desktop or drawer) to convert it to another type.</summary>
+    public bool FileConverter { get; set; } = true;
+
     // Claude usage
     /// <summary>Background refresh; NovaBar also refreshes right away while Claude Code is being used.</summary>
     public int AiRefreshMinutes { get; set; } = 1;
