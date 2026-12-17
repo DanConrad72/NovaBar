@@ -11,15 +11,15 @@ using System.Windows.Threading;
 namespace NovaBar;
 
 /// <summary>
-/// The Performance window, opened from the CPU / RAM widget: live CPU and memory with a minute of history, the apps
-/// working your PC hardest, the apps running in the background, and smart suggestions of what to close to get speed
-/// back (with how much each would free). Windows' own processes and NovaBar are never offered for closing; "Close"
-/// asks the app to close (it can save your work), "End" force-quits after a confirming second click.
+/// The Performance window, opened from the CPU / RAM widget: live CPU and memory with a minute of history, how full
+/// each drive is, the apps working your PC hardest, the apps running in the background, and smart suggestions of what
+/// to close to get speed back (with how much each would free). Windows' own processes and NovaBar are never offered
+/// for closing; "Close" asks the app to close (it can save your work), "End" force-quits after a confirming second click.
 /// It reads the system every 1.5 s only while it's open, on a background thread, and frees everything when closed.
 /// </summary>
 internal sealed class PerfWindow : Window
 {
-    enum Tab { Suggestions, Heaviest, Background }
+    enum Tab { Suggestions, Heaviest, Background, Storage }
 
     sealed class Suggestion
     {
@@ -29,14 +29,14 @@ internal sealed class PerfWindow : Window
         public double Benefit;
     }
 
-    const double W = 452, ListH = 318;
+    const double W = 468, ListMax = 300;
     const int History = 60;
 
     static readonly Brush Bg = Fz(0xFF, 0x1B, 0x1C, 0x20), Card = Fz(0xFF, 0x25, 0x27, 0x2C), CardLine = Fz(0x14, 0xFF, 0xFF, 0xFF),
         Text = Fz(0xFF, 0xF4, 0xF5, 0xF6), Dim = Fz(0xFF, 0x8D, 0x91, 0x98), Faint = Fz(0xFF, 0x5E, 0x62, 0x6A),
         RowHover = Fz(0x10, 0xFF, 0xFF, 0xFF), BtnBg = Fz(0x1C, 0xFF, 0xFF, 0xFF), BtnHover = Fz(0x30, 0xFF, 0xFF, 0xFF),
         Good = Fz(0xFF, 0x4C, 0xD0, 0x8A), Warn = Fz(0xFF, 0xF2, 0xB8, 0x4B), Bad = Fz(0xFF, 0xFF, 0x6B, 0x6B),
-        Danger = Fz(0xFF, 0xD9, 0x3F, 0x3F), Track = Fz(0x18, 0xFF, 0xFF, 0xFF);
+        Danger = Fz(0xFF, 0xD9, 0x3F, 0x3F), Track = Fz(0x18, 0xFF, 0xFF, 0xFF), Accent = Fz(0xFF, 0x7F, 0xB2, 0xFF);
 
     static readonly HashSet<string> Browsers = new(StringComparer.OrdinalIgnoreCase)
         { "chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "opera_gx.exe", "vivaldi.exe", "arc.exe", "zen.exe" };
@@ -73,7 +73,14 @@ internal sealed class PerfWindow : Window
     readonly Ellipse _live = new() { Width = 6, Height = 6, Fill = Good, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center };
     // the two gauges
     readonly Meter _cpu = new("CPU"), _mem = new("Memory");
-    readonly TextBlock _counts = new() { FontSize = 11, Foreground = Dim, Margin = new Thickness(2, 10, 0, 0) };
+    readonly StorageCard _storage = new();
+    ScrollViewer _storageScroll = null!;
+    int _drivesTick;
+    bool _drivesBusy;
+    // open / background / processes, as three small tiles
+    readonly StatTile _openTile = new("Open apps"), _bgTile = new("In background"), _procTile = new("Processes");
+    readonly Grid _listHost = new() { MaxHeight = ListMax, Margin = new Thickness(0, 8, 0, 0) };
+    double _anchorBottom = double.NaN;
     // tabs, the smart summary, the list
     readonly Dictionary<Tab, (Border box, TextBlock label)> _tabs = new();
     readonly Border _summary = new() { CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 9, 12, 9), Margin = new Thickness(0, 10, 0, 0) };
@@ -89,7 +96,7 @@ internal sealed class PerfWindow : Window
     long _closeAllConfirmUntil;
     readonly StackPanel _list = new();
     readonly ScrollViewer _scroll;
-    readonly TextBlock _empty = new() { FontSize = 12, Foreground = Dim, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Margin = new Thickness(20, 40, 20, 0) };
+    readonly TextBlock _empty = new() { FontSize = 12, Foreground = Dim, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Margin = new Thickness(20, 16, 20, 14) };
     readonly TextBlock _message = new() { FontSize = 11, Foreground = Warn, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, Margin = new Thickness(2, 8, 2, 0) };
 
     public Action? OpenTaskManager;
@@ -121,7 +128,25 @@ internal sealed class PerfWindow : Window
         Grid.SetColumn(_mem.Root, 2);
         meters.Children.Add(_mem.Root);
         root.Children.Add(meters);
-        root.Children.Add(_counts);
+        var tiles = new UniformGridLite { Margin = new Thickness(-4, 10, -4, 0) };
+        foreach (var (tile, tip, tab) in new[]
+                 {
+                     (_openTile, "Apps with a window open. Click to see the heaviest.", Tab.Heaviest),
+                     (_bgTile, "Your apps running with no window: tray apps, helpers and updaters. Click to see them.", Tab.Background),
+                     (_procTile, "Every process running, Windows' own included.", (Tab?)null),
+                 })
+        {
+            tile.Root.ToolTip = tip;
+            if (tab is { } t)
+            {
+                tile.Root.Cursor = Cursors.Hand;
+                tile.Root.MouseLeftButtonUp += (_, e) => { e.Handled = true; SelectTab(t); };
+                tile.Root.MouseEnter += (_, _) => tile.Root.Background = BtnBg;
+                tile.Root.MouseLeave += (_, _) => tile.Root.Background = Card;
+            }
+            tiles.Children.Add(tile.Root);
+        }
+        root.Children.Add(tiles);
 
         root.Children.Add(Tabs());
         var summaryRow = new Grid();
@@ -137,12 +162,14 @@ internal sealed class PerfWindow : Window
         _summary.Child = summaryRow;
         root.Children.Add(_summary);
 
-        var listHost = new Grid { Height = ListH, Margin = new Thickness(0, 8, 0, 0) };
         _scroll = new ScrollViewer { Content = _list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         _scroll.Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar), SlimScrollBar());
-        listHost.Children.Add(_scroll);
-        listHost.Children.Add(_empty);
-        root.Children.Add(listHost);
+        _listHost.Children.Add(_scroll);
+        _listHost.Children.Add(_empty);
+        _storageScroll = new ScrollViewer { Content = _storage.Root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Visibility = Visibility.Collapsed };
+        _storageScroll.Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar), SlimScrollBar());
+        _listHost.Children.Add(_storageScroll);
+        root.Children.Add(_listHost);
         root.Children.Add(_message);
         Content = root;
 
@@ -165,6 +192,7 @@ internal sealed class PerfWindow : Window
             Native.DwmSetWindowAttribute(hwnd, 34 /* DWMWA_BORDER_COLOR */, ref border, sizeof(int));
         };
         Closed += (_, _) => { _timer.Stop(); _sampler.Dispose(); };
+        SizeChanged += (_, _) => Reposition();
         SelectTab(Tab.Suggestions);
         _empty.Text = "Measuring…";
     }
@@ -175,13 +203,53 @@ internal sealed class PerfWindow : Window
     /// <summary>Opens above the widget: <paramref name="anchorX"/> is its centre and <paramref name="bottom"/> the dock's top (DIPs).</summary>
     public void ShowAbove(double anchorX, double bottom)
     {
+        _anchorBottom = bottom;
         Show();
         UpdateLayout();
         var work = SystemParameters.WorkArea;
         Left = Math.Clamp(anchorX - ActualWidth / 2, work.Left + 8, SystemParameters.PrimaryScreenWidth - ActualWidth - 8);
-        Top = Math.Max(work.Top + 8, bottom - ActualHeight - 12);
+        Reposition();
+        if (_snap == null && _cpuHist.Count > 0) _cpu.Set(_cpuHist.Last(), "", "Measuring…", _cpuHist);
+        if (_snap == null && _memHist.Count > 0) _mem.Set(_memHist.Last(), "", "Measuring…", _memHist);
         Refresh();
         _timer.Start();
+    }
+
+    /// <summary>
+    /// The dock's own CPU and memory readings from the last minute and a half (one a second), so the graphs are
+    /// full the moment the window opens instead of starting empty.
+    /// </summary>
+    public void Seed(IReadOnlyList<double> cpu, IReadOnlyList<double> mem)
+    {
+        static IEnumerable<double> Every1_5s(IReadOnlyList<double> s)
+        {
+            var picked = new List<double>();
+            for (int k = 0; picked.Count < History - 1; k++)
+            {
+                int i = s.Count - 1 - (int)Math.Round(k * 1.5);
+                if (i < 0) break;
+                picked.Add(s[i]);
+            }
+            picked.Reverse();
+            return picked;
+        }
+        foreach (var v in Every1_5s(cpu)) Push(_cpuHist, v);
+        foreach (var v in Every1_5s(mem)) Push(_memHist, v);
+    }
+
+    /// <summary>Keeps the window sitting just above the dock as its height changes, and keeps it on the screen by
+    /// making the list shorter when there isn't room.</summary>
+    void Reposition()
+    {
+        if (double.IsNaN(_anchorBottom) || !IsLoaded) return;
+        var work = SystemParameters.WorkArea;
+        double room = _anchorBottom - 12 - (work.Top + 8);
+        if (ActualHeight > room + 0.5 && _listHost.MaxHeight > 120)
+        {
+            _listHost.MaxHeight = Math.Max(120, _listHost.MaxHeight - (ActualHeight - room)); // the next SizeChanged places it
+            return;
+        }
+        Top = Math.Max(work.Top + 8, _anchorBottom - ActualHeight - 12);
     }
 
     // ───────────────────────────── building ─────────────────────────────
@@ -220,7 +288,7 @@ internal sealed class PerfWindow : Window
     {
         var bar = new Border { Background = Card, CornerRadius = new CornerRadius(10), Padding = new Thickness(3), Margin = new Thickness(0, 14, 0, 0) };
         var g = new UniformGridLite();
-        foreach (var t in new[] { Tab.Suggestions, Tab.Heaviest, Tab.Background })
+        foreach (var t in new[] { Tab.Suggestions, Tab.Heaviest, Tab.Background, Tab.Storage })
         {
             var label = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
             var box = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(0, 6, 0, 6), Background = Brushes.Transparent, Cursor = Cursors.Hand, Child = label };
@@ -238,13 +306,20 @@ internal sealed class PerfWindow : Window
     void SelectTab(Tab t)
     {
         _tab = t;
+        PaintTabs();
+        _scroll.ScrollToTop();
+        _storageScroll.ScrollToTop();
+        Render();
+    }
+
+    void PaintTabs()
+    {
         foreach (var (tab, (box, label)) in _tabs)
         {
-            box.Background = tab == t ? BtnHover : Brushes.Transparent;
-            label.Foreground = tab == t ? Text : Dim;
+            box.Background = tab == _tab ? BtnHover : Brushes.Transparent;
+            // a nearly full drive shows on the Storage tab even while another tab is open
+            label.Foreground = tab == _tab ? Text : tab == Tab.Storage && _storage.NearlyFull ? Bad : Dim;
         }
-        _scroll.ScrollToTop();
-        Render();
     }
 
     static Border Button(string text, Action click, bool small = false, Brush? bg = null)
@@ -276,6 +351,7 @@ internal sealed class PerfWindow : Window
             Push(_cpuHist, snap.Cpu);
             Push(_memHist, snap.MemPct);
             UpdateHeader(snap);
+            if (_drivesTick-- <= 0) RefreshDrives();
             Render();
             // a little pulse on the "live" dot with each reading
             _live.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.35, TimeSpan.FromMilliseconds(900)));
@@ -301,11 +377,32 @@ internal sealed class PerfWindow : Window
         _statusChip.Background = Tint(brush, 0x22);
 
         var top = s.Apps.Where(a => !a.Self).OrderByDescending(a => a.CpuAvg).FirstOrDefault();
-        _cpu.Set(s.Cpu, $"{Environment.ProcessorCount} threads" + (top is { CpuAvg: >= 1 } ? $" · most: {Short(top.Name)} {top.CpuAvg:0}%" : ""), _cpuHist);
-        _mem.Set(s.MemPct, $"{s.MemUsedGb:0.0} of {s.MemTotalGb:0.0} GB in use", _memHist);
-        int open = s.Apps.Count(a => a.HasWindow), background = s.Apps.Count(a => !a.HasWindow && !a.Self);
-        _counts.Text = $"{open} apps open · {background} running in the background · {s.Processes} processes";
+        _cpu.Set(s.Cpu, $"{Environment.ProcessorCount} threads",
+            top is { CpuAvg: >= 1 } ? $"Busiest: {top.Name} · {top.CpuAvg:0}%" : "Nothing is busy right now", _cpuHist);
+        _mem.Set(s.MemPct, $"{s.MemTotalGb:0.#} GB",
+            $"{s.MemUsedGb:0.0} GB used · {Math.Max(0, s.MemTotalGb - s.MemUsedGb):0.0} GB free", _memHist);
+        _openTile.Set(s.Apps.Count(a => a.HasWindow));
+        _bgTile.Set(s.Apps.Count(a => !a.HasWindow && !a.Self));
+        _procTile.Set(s.Processes);
         if (Environment.TickCount64 > _messageUntil) _message.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>Drive sizes, on a background thread (a sleeping hard drive can take a moment to answer), every ~15 s.</summary>
+    async void RefreshDrives()
+    {
+        if (_drivesBusy) return;
+        _drivesBusy = true;
+        _drivesTick = 10;
+        try
+        {
+            var drives = await Task.Run(StorageCard.Read);
+            if (!IsLoaded) return;
+            _storage.Set(drives);
+            PaintTabs();
+            if (_tab == Tab.Storage) Render();
+        }
+        catch (Exception ex) { App.Log("perf drives: " + ex.Message); }
+        finally { _drivesBusy = false; }
     }
 
     // ───────────────────────────── smart suggestions ─────────────────────────────
@@ -367,6 +464,10 @@ internal sealed class PerfWindow : Window
         _tabs[Tab.Suggestions].label.Text = suggestions.Count > 0 ? $"Suggestions ({suggestions.Count})" : "Suggestions";
         _tabs[Tab.Heaviest].label.Text = "Heaviest";
         _tabs[Tab.Background].label.Text = $"Background ({background.Count})";
+        _tabs[Tab.Storage].label.Text = _storage.NearlyFull ? $"Storage ({_storage.FullestPct:0%} full)" : "Storage";
+        bool storage = _tab == Tab.Storage;
+        _scroll.Visibility = storage ? Visibility.Collapsed : Visibility.Visible;
+        _storageScroll.Visibility = storage ? Visibility.Visible : Visibility.Collapsed;
 
         var items = new List<(PerfSampler.App app, Suggestion? sug)>();
         switch (_tab)
@@ -394,8 +495,11 @@ internal sealed class PerfWindow : Window
                     $"{(background.Sum(a => a.CpuAvg) >= 1 ? $" and {background.Sum(a => a.CpuAvg):0}% CPU" : "")}.", Dim));
                 _empty.Text = "Nothing of yours is running in the background.";
                 break;
+            case Tab.Storage:
+                SetSummary((_storage.Summary, Dim));
+                break;
         }
-        _empty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _empty.Visibility = items.Count == 0 && !storage ? Visibility.Visible : Visibility.Collapsed;
         if (_tab != Tab.Suggestions) _suggested = new();
         _closeAll.Visibility = _suggested.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         PaintCloseAll();
@@ -652,32 +756,49 @@ internal sealed class PerfWindow : Window
     {
         public readonly Border Root = new() { Background = Card, CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 10, 12, 10), BorderBrush = CardLine, BorderThickness = new Thickness(1) };
         readonly TextBlock _value = new() { FontSize = 24, FontWeight = FontWeights.SemiBold };
-        readonly TextBlock _sub = new() { FontSize = 10.5, Foreground = Dim, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 6) };
+        readonly TextBlock _hint = new() { FontSize = 10.5, Foreground = Faint, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        readonly TextBlock _caption = new() { FontSize = 10.5, Foreground = Dim, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 7, 0, 0) };
         readonly Polyline _line = new() { StrokeThickness = 1.6, StrokeLineJoin = PenLineJoin.Round };
         readonly Polygon _area = new();
-        readonly Canvas _chart = new() { Height = 34, ClipToBounds = true };
+        readonly Canvas _chart = new() { Height = 38, ClipToBounds = true };
 
         public Meter(string title)
         {
             var p = new StackPanel();
-            p.Children.Add(new TextBlock { Text = title, FontSize = 11.5, Foreground = Dim, FontWeight = FontWeights.SemiBold });
+            var head = new Grid();
+            head.Children.Add(new TextBlock { Text = title, FontSize = 11.5, Foreground = Dim, FontWeight = FontWeights.SemiBold });
+            head.Children.Add(_hint);
+            p.Children.Add(head);
             p.Children.Add(_value);
-            p.Children.Add(_sub);
+            // a faint midline so the graph reads as 0–100%
+            _chart.Children.Add(new Line { X1 = 0, X2 = 2000, Y1 = 19, Y2 = 19, Stroke = Track, StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 2, 3 } });
             _chart.Children.Add(_area);
             _chart.Children.Add(_line);
-            p.Children.Add(_chart);
+            p.Children.Add(new Border { Background = Fz(0x0C, 0xFF, 0xFF, 0xFF), CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 4, 0, 0), Child = _chart, ClipToBounds = true });
+            p.Children.Add(_caption);
             Root.Child = p;
+            _chart.SizeChanged += (_, _) => { if (_last != null) Draw(_last); };
         }
 
-        public void Set(double pct, string sub, IEnumerable<double> history)
+        List<double>? _last;
+        Brush _tone = Good;
+
+        public void Set(double pct, string hint, string caption, IEnumerable<double> history)
         {
             _value.Text = $"{pct:0}%";
-            var tone = pct >= 90 ? Bad : pct >= 70 ? Warn : Good;
-            _value.Foreground = tone;
-            _sub.Text = sub;
+            _tone = pct >= 90 ? Bad : pct >= 70 ? Warn : Good;
+            _value.Foreground = _tone;
+            if (hint.Length > 0) _hint.Text = hint;
+            _caption.Text = caption;
+            _caption.ToolTip = caption;
+            Draw(_last = history.ToList());
+        }
+
+        void Draw(List<double> data)
+        {
+            var tone = _tone;
             double w = Math.Max(1, _chart.ActualWidth), h = _chart.Height;
             var pts = new PointCollection();
-            var data = history.ToList();
             for (int i = 0; i < data.Count; i++)
                 pts.Add(new Point(w - (data.Count - 1 - i) * (w / (History - 1)), h - 1 - Math.Clamp(data[i], 0, 100) / 100 * (h - 2)));
             _line.Points = pts;
@@ -687,6 +808,172 @@ internal sealed class PerfWindow : Window
             _area.Points = area;
             _area.Fill = Tint(tone, 0x26);
         }
+    }
+
+    // ───────────────────────────── storage ─────────────────────────────
+
+    internal sealed record DriveData(string Root, string Label, long Total, long Free, bool Removable, bool System);
+
+    /// <summary>How full each drive is: one row per drive (click to open it), and a tip when one is nearly full.</summary>
+    sealed class StorageCard
+    {
+        public readonly Border Root = new() { Background = Card, CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 8, 12, 8), BorderBrush = CardLine, BorderThickness = new Thickness(1) };
+        readonly StackPanel _rows = new() { Margin = new Thickness(-6, 0, -6, 0) };
+        public string Summary { get; private set; } = "Reading your drives…";
+        public bool NearlyFull { get; private set; }
+        public double FullestPct { get; private set; }
+        readonly Border _warn = new() { CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 7, 7, 7), Margin = new Thickness(0, 6, 0, 2), Background = Tint(Bad, 0x1C), Visibility = Visibility.Collapsed };
+        readonly TextBlock _warnText = new() { FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Text, VerticalAlignment = VerticalAlignment.Center };
+        readonly Dictionary<string, DriveRow> _byRoot = new();
+
+        public StorageCard()
+        {
+            var p = new StackPanel();
+            p.Children.Add(_rows);
+            var warnRow = new Grid();
+            warnRow.ColumnDefinitions.Add(new ColumnDefinition());
+            warnRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            warnRow.Children.Add(_warnText);
+            var fix = Button("Free up space", () => Open("ms-settings:storagesense"), small: true);
+            fix.Margin = new Thickness(10, 0, 0, 0);
+            fix.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(fix, 1);
+            warnRow.Children.Add(fix);
+            _warn.Child = warnRow;
+            p.Children.Add(_warn);
+            Root.Child = p;
+        }
+
+        /// <summary>The PC's own drives and plugged-in USB drives (not network or empty card-reader drives).</summary>
+        public static List<DriveData> Read()
+        {
+            string sys = System.IO.Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
+            var list = new List<DriveData>();
+            foreach (var d in DriveInfo.GetDrives())
+            {
+                try
+                {
+                    if (d.DriveType is not (DriveType.Fixed or DriveType.Removable) || !d.IsReady || d.TotalSize <= 0) continue;
+                    list.Add(new DriveData(d.Name, d.VolumeLabel, d.TotalSize, d.AvailableFreeSpace, d.DriveType == DriveType.Removable,
+                        string.Equals(d.Name, sys, StringComparison.OrdinalIgnoreCase)));
+                }
+                catch { } // a drive that went away mid-read
+            }
+            return list;
+        }
+
+        public void Set(List<DriveData> drives)
+        {
+            long free = drives.Sum(d => d.Free);
+            Summary = drives.Count == 0 ? "No drives found."
+                : $"{drives.Count} drive{(drives.Count == 1 ? "" : "s")}, {DiskSize(free)} free in total. Click a drive to open it.";
+            if (drives.Count != _byRoot.Count || drives.Any(d => !_byRoot.ContainsKey(d.Root)))
+            {
+                _rows.Children.Clear();
+                _byRoot.Clear();
+                foreach (var d in drives) { var r = new DriveRow(); _byRoot[d.Root] = r; _rows.Children.Add(r.Root); }
+            }
+            foreach (var d in drives) _byRoot[d.Root].Update(d);
+
+            // the fullest drive that's nearly full (the Windows drive first: a full one slows the whole PC)
+            var full = drives.Where(d => Used(d) >= 0.9).OrderByDescending(d => d.System).ThenByDescending(Used).FirstOrDefault();
+            NearlyFull = full != null;
+            FullestPct = full != null ? Used(full) : 0;
+            _warn.Visibility = full == null ? Visibility.Collapsed : Visibility.Visible;
+            if (full != null)
+                _warnText.Text = full.System
+                    ? $"{Letter(full)} is {Used(full):0%} full. Windows slows down when its drive runs out of room."
+                    : $"{Letter(full)} is {Used(full):0%} full, with {DiskSize(full.Free)} left.";
+        }
+
+        static double Used(DriveData d) => d.Total <= 0 ? 0 : 1 - (double)d.Free / d.Total;
+        static string Letter(DriveData d) => d.Root.TrimEnd('\\');
+
+        sealed class DriveRow
+        {
+            public readonly Border Root = new() { CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 5, 6, 6), Background = Brushes.Transparent, Cursor = Cursors.Hand };
+            readonly TextBlock _glyph = new() { FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 15, Foreground = Dim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+            readonly TextBlock _name = new() { FontSize = 12, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+            readonly TextBlock _tag = new() { FontSize = 10.5, Foreground = Faint, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            readonly TextBlock _free = new() { FontSize = 11, Foreground = Dim, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+            readonly ColumnDefinition _usedCol = new(), _freeCol = new();
+            readonly Border _fill = new() { CornerRadius = new CornerRadius(2.5) };
+            string _root = "";
+
+            public DriveRow()
+            {
+                var g = new Grid();
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                g.ColumnDefinitions.Add(new ColumnDefinition());
+                g.Children.Add(_glyph);
+                var right = new StackPanel();
+                var line = new Grid();
+                line.ColumnDefinitions.Add(new ColumnDefinition());
+                line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var name = new StackPanel { Orientation = Orientation.Horizontal };
+                name.Children.Add(_name);
+                name.Children.Add(_tag);
+                line.Children.Add(name);
+                Grid.SetColumn(_free, 1);
+                line.Children.Add(_free);
+                right.Children.Add(line);
+                // the bar: used and free as two proportional columns, so it needs no measuring
+                var bar = new Grid { Height = 5, Margin = new Thickness(0, 5, 0, 0) };
+                bar.ColumnDefinitions.Add(_usedCol);
+                bar.ColumnDefinitions.Add(_freeCol);
+                var track = new Border { CornerRadius = new CornerRadius(2.5), Background = Track };
+                Grid.SetColumnSpan(track, 2);
+                bar.Children.Add(track);
+                bar.Children.Add(_fill);
+                right.Children.Add(bar);
+                Grid.SetColumn(right, 1);
+                g.Children.Add(right);
+                Root.Child = g;
+                Root.MouseEnter += (_, _) => Root.Background = RowHover;
+                Root.MouseLeave += (_, _) => Root.Background = Brushes.Transparent;
+                Root.MouseLeftButtonUp += (_, e) => { e.Handled = true; Open(_root); };
+            }
+
+            public void Update(DriveData d)
+            {
+                _root = d.Root;
+                double used = Used(d);
+                string label = d.Label.Length > 0 ? d.Label : d.Removable ? "USB drive" : "Local Disk";
+                _glyph.Text = d.Removable ? "\uE88E" : "\uEDA2";
+                _name.Text = $"{label} ({Letter(d)})";
+                _tag.Text = d.System ? "Windows" : d.Removable ? "Removable" : "";
+                _free.Text = $"{DiskSize(d.Free)} free of {DiskSize(d.Total)}";
+                var tone = used >= 0.9 ? Bad : used >= 0.75 ? Warn : Accent;
+                _fill.Background = tone;
+                _free.Foreground = used >= 0.9 ? Bad : Dim;
+                _usedCol.Width = new GridLength(Math.Max(0.005, used), GridUnitType.Star);
+                _freeCol.Width = new GridLength(Math.Max(0.005, 1 - used), GridUnitType.Star);
+                Root.ToolTip = $"{DiskSize(d.Total - d.Free)} used ({used:0%}). Click to open {Letter(d)}";
+            }
+        }
+
+        static void Open(string target)
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true })?.Dispose(); }
+            catch (Exception ex) { App.Log("perf open: " + ex.Message); }
+        }
+    }
+
+    /// <summary>A number with a label under it: open apps, background apps, processes.</summary>
+    sealed class StatTile
+    {
+        public readonly Border Root = new() { Background = Card, CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 7, 12, 8), Margin = new Thickness(4, 0, 4, 0), BorderBrush = CardLine, BorderThickness = new Thickness(1) };
+        readonly TextBlock _value = new() { FontSize = 16, FontWeight = FontWeights.SemiBold, Text = "–" };
+
+        public StatTile(string label)
+        {
+            var p = new StackPanel();
+            p.Children.Add(_value);
+            p.Children.Add(new TextBlock { Text = label, FontSize = 10.5, Foreground = Dim });
+            Root.Child = p;
+        }
+
+        public void Set(int n) => _value.Text = n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>Equal-width columns (three tabs).</summary>
@@ -743,6 +1030,13 @@ internal sealed class PerfWindow : Window
     {
         double mb = bytes / (1024.0 * 1024);
         return mb >= 1000 ? $"{mb / 1024:0.0} GB" : $"{mb:0} MB";
+    }
+
+    /// <summary>Drive sizes the way File Explorer shows them: "182 GB", "1.8 TB".</summary>
+    static string DiskSize(long bytes)
+    {
+        double gb = bytes / (1024.0 * 1024 * 1024);
+        return gb >= 1000 ? $"{gb / 1024:0.0} TB" : gb >= 100 ? $"{gb:0} GB" : $"{gb:0.#} GB";
     }
 
     static string Short(string name) => name.Length > 22 ? name[..21] + "…" : name;

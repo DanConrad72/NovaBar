@@ -1148,12 +1148,21 @@ public partial class MainWindow : Window
         UpdateAiWidget(now); // keeps the "resets in 2h 40m" countdown ticking
     }
 
+    // The last ~90 s of CPU / RAM readings (one a second), so the Performance window's graphs start full.
+    readonly Queue<(double Cpu, double Ram)> _statHist = new();
+    long _statHistAt;
+
     void UpdateStats(bool uiVisible = true)
     {
         if (!uiVisible && !_cfg.SmartAlerts) return;
         if (uiVisible && !_cfg.IsVisible("system") && !_cfg.SmartAlerts) return;
         double cpu = _stats.Cpu();
         var (ram, used, total) = SystemStats.Memory();
+        long tick = Environment.TickCount64;
+        if (tick - _statHistAt > 3000) _statHist.Clear(); // a gap (the dock was hidden): the graph would lie
+        _statHistAt = tick;
+        _statHist.Enqueue((cpu, ram));
+        while (_statHist.Count > 90) _statHist.Dequeue();
         if (uiVisible && _cfg.IsVisible("system"))
         {
             // Only touch the UI when a shown value really changes: every change redraws the dock.
@@ -1622,6 +1631,8 @@ public partial class MainWindow : Window
         TipPopup.IsOpen = false;
         HidePreview();
         var perf = _perf = new PerfWindow { OpenTaskManager = OpenTaskManager };
+        if (Environment.TickCount64 - _statHistAt <= 3000)
+            perf.Seed(_statHist.Select(h => h.Cpu).ToList(), _statHist.Select(h => h.Ram).ToList());
         Action close = () => perf.Close();
         perf.Closed += (_, _) =>
         {
