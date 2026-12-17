@@ -19,6 +19,7 @@ Send people `dist\NovaBar.exe` (about 1.2 MB), or `NovaBar.zip`, which also hold
 | Element | Left-click | Right-click |
 |---|---|---|
 | ✦ launcher | Start menu | NovaBar menu: **Customize dock…**, blur, exit |
+| Desktops (1 2 +) | a number: go to that virtual desktop (the one you're on is lit); **+**: a new desktop. Scroll on it to step left or right | Task View, new desktop, close this desktop (its windows move to the next one), multitasking settings |
 | Claude usage widget | refresh now (renews an expired login; signs you in again if needed) | |
 | CPU / RAM widget | The Performance window (see below) | |
 | App icon | open / focus / minimize; with 2+ windows, live previews let you choose one | window list, pin/unpin, close |
@@ -91,6 +92,11 @@ Pick **Direction: Android phone → this PC** in the same card. A phone's web br
 4. Windows asks whether to allow the phone. Allow it only if it's your own phone, and type the PIN if one is shown.
 
 Safety: the PC can only be found for casting while the Wireless Display window is open, and NovaBar closes it when you press **Stop receiving** in Customize and, as safety nets, at the time limit, when you lock the PC and when NovaBar exits. For the most safety, *Open projection settings* and choose to be asked every time and to always require a PIN. NovaBar never changes those settings or installs anything by itself. Works with most Samsung, Xiaomi, OnePlus, Oppo, Motorola and Huawei phones; Google Pixel phones and iPhones can't cast to Windows, and the PC's Wi-Fi must support Miracast.
+
+## Virtual desktops
+Windows 11 can have several desktops, each with its own windows (one for work, one for games…). The Windows taskbar's Task View button is the usual way in, and NovaBar hides that taskbar, so the dock has its own **Desktops** widget next to the launcher. There's a number for each desktop, with the one on screen lit in your accent colour; click a number to go there, or **+** for a new one. With more than 6 desktops it shows *‹ 3 / 8 ›*. The dock's app icons are always the apps on the desktop you're on, and the dock, the drawer and the desktop clock stay with you on every desktop.
+
+It uses Windows' own desktops and shortcuts (Win+Ctrl+← / →, Win+Ctrl+D, Win+Ctrl+F4, Win+Tab), so the desktops are the same ones Task View shows. To move a window to another desktop or rename one, use Task View (right-click the widget). Turn the widget off or move it in Customize → Dock layout.
 
 ## File converter (double-click with the mouse wheel)
 Double-click a file with the mouse wheel in File Explorer, on the desktop or in the desktop drawer, and a wheel of file types pops up right there. Point at a type to see what you'll get, then click it (or roll the mouse wheel to move around and press Enter). The converted file takes the original's place, with the same name and the new extension, and the original goes to the Recycle Bin, so you can always get it back.

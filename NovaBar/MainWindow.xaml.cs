@@ -251,6 +251,8 @@ public partial class MainWindow : Window
         _deskClock = null;
         _wheelWatch?.Dispose();
         _wheelWatch = null;
+        _desktops?.Dispose();
+        _desktops = null;
         ConvertWheel.Current?.Abandon();
         if (_hwnd != IntPtr.Zero) Native.WTSUnRegisterSessionNotification(_hwnd);
         if (_powerNotify != IntPtr.Zero) Native.UnregisterPowerSettingNotification(_powerNotify);
@@ -375,6 +377,7 @@ public partial class MainWindow : Window
     FrameworkElement WidgetElement(string id) => id switch
     {
         "launcher" => Launcher,
+        "desktops" => DesktopsWidget,
         "ai" => AiWidget,
         "system" => SysWidget,
         "apps" => AppsList,
@@ -397,6 +400,7 @@ public partial class MainWindow : Window
             el.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             Bar.Children.Add(el);
         }
+        ApplyDesktops();
         if (_cfg.Latitude == null || _cfg.Longitude == null) WeatherPanel.Visibility = Visibility.Collapsed;
         _lastClockKey = "";
         UpdateClock(DateTime.Now);
@@ -436,6 +440,7 @@ public partial class MainWindow : Window
         }
         catch { }
         foreach (var t in _tiles) t.RefreshAccent();
+        if (_desktops != null) BuildDesktopPills(); // the lit desktop uses the accent colour
 
         if (_hwnd != IntPtr.Zero) Native.SetBlur(_hwnd, false); // the blur lives on the frost layer underneath (see FrostLayer)
         Dispatcher.BeginInvoke(() => { FitDockWidth(); Reposition(); UpdateRegion(); }, DispatcherPriority.Loaded);

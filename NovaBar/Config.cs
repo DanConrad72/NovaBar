@@ -32,6 +32,7 @@ public sealed class Config
     public static readonly (string Id, string Label)[] AllWidgets =
     {
         ("launcher", "Start button"),
+        ("desktops", "Virtual desktops"),
         ("ai", "Claude usage"),
         ("system", "System monitor"),
         ("apps", "Apps"),
