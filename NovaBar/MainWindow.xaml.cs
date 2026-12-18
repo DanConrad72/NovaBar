@@ -2033,6 +2033,11 @@ public partial class MainWindow : Window
     /// <summary>Watches for a mouse-wheel double-click on files only while the converter is switched on.</summary>
     public void ApplyFileConverter()
     {
+        if (!_convertHooked)
+        {
+            _convertHooked = true;
+            FileConverter.Replaced += (from, to) => Dispatcher.BeginInvoke(() => CarryOverDrawerPlace(from, to));
+        }
         bool on = _cfg.FileConverter && App.SnapshotPath == null && _hwnd != IntPtr.Zero;
         if (on && _wheelWatch == null)
             _wheelWatch = new MiddleDoubleClick((x, y) => Dispatcher.BeginInvoke(() => OnWheelDoubleClick(x, y)));
@@ -2041,6 +2046,22 @@ public partial class MainWindow : Window
             _wheelWatch.Dispose();
             _wheelWatch = null;
         }
+    }
+
+    bool _convertHooked;
+
+    /// <summary>A converted file keeps the drawer group you put the original in, and its place in your favorites.</summary>
+    void CarryOverDrawerPlace(string from, string to)
+    {
+        bool changed = false;
+        foreach (var kv in _cfg.DrawerGroupOf.Where(kv => string.Equals(kv.Key, from, StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            _cfg.DrawerGroupOf[to] = kv.Value; // the original's entry is tidied away once it's gone
+            changed = true;
+        }
+        int fav = _cfg.DrawerFavorites.FindIndex(f => string.Equals(f, from, StringComparison.OrdinalIgnoreCase));
+        if (fav >= 0) { _cfg.DrawerFavorites[fav] = to; changed = true; }
+        if (changed) SaveConfig();
     }
 
     async void OnWheelDoubleClick(int x, int y)

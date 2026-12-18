@@ -253,6 +253,24 @@ internal static class DesktopOrganizer
         }
     }
 
+    // ───────── one icon's spot (the file converter puts a converted file where the original was) ─────────
+
+    /// <summary>Where a file's icon sits on the desktop; null if it isn't on the desktop or the desktop arranges itself.</summary>
+    public static Native.POINT? IconPosition(string path)
+    {
+        using var desk = Desktop.Open();
+        if (desk == null || desk.AutoArrange) return null;
+        return desk.Items().FirstOrDefault(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase))?.Pos;
+    }
+
+    /// <summary>Moves a file's desktop icon to <paramref name="pt"/> and selects it. False if the icon isn't there (yet).</summary>
+    public static bool PlaceIcon(string path, Native.POINT pt)
+    {
+        using var desk = Desktop.Open();
+        var item = desk?.Items().FirstOrDefault(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase));
+        return item != null && desk!.Position([(item, pt)], select: true);
+    }
+
     // ───────── the desktop's shell view (COM) ─────────
 
     sealed class Desktop : IDisposable
@@ -326,12 +344,14 @@ internal static class DesktopOrganizer
             set => _view.SetCurrentFolderFlags(1, value ? 1u : 0u);
         }
 
-        public bool Position(List<(Item item, Native.POINT pt)> moves)
+        public bool Position(List<(Item item, Native.POINT pt)> moves, bool select = false)
         {
             if (moves.Count == 0) return true;
             var pidls = moves.Select(m => m.item.Pidl).ToArray();
             var pts = moves.Select(m => m.pt).ToArray();
-            return _view.SelectAndPositionItems((uint)pidls.Length, pidls, pts, 0x80 /* SVSI_POSITIONITEM */) == 0;
+            uint flags = 0x80 /* SVSI_POSITIONITEM */;
+            if (select) flags |= 0x1 /* SVSI_SELECT */ | 0x4 /* SVSI_DESELECTOTHERS */ | 0x10 /* SVSI_FOCUSED */;
+            return _view.SelectAndPositionItems((uint)pidls.Length, pidls, pts, flags) == 0;
         }
 
         public void Dispose()

@@ -309,7 +309,11 @@ internal sealed partial class DrawerWindow
             e.Handled = true;
             bool wasPinned = _pinned;
             _pinned = true;
-            ConvertWheel.Open(path, () => _pinned = wasPinned);
+            ConvertWheel.Open(path, () =>
+            {
+                _pinned = wasPinned;
+                if (!File.Exists(path)) RebuildSoon(); // converted: the tile becomes the new file, in the same place
+            });
         };
     }
 

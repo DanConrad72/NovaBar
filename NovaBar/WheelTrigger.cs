@@ -172,6 +172,51 @@ internal static class ShellFileAt
         finally { Marshal.FinalReleaseComObject(shell); }
     }
 
+    /// <summary>
+    /// Selects <paramref name="path"/> in every File Explorer window showing its folder, so after a conversion your eye
+    /// lands on the new file right where the old one was. Explorer needs a moment to list a new file: tries for ~3 s.
+    /// </summary>
+    public static Task<bool> SelectInExplorerAsync(string path) => StaThread.Run(() =>
+    {
+        string dir = Path.GetDirectoryName(path) ?? "", name = Path.GetFileName(path);
+        var type = Type.GetTypeFromProgID("Shell.Application");
+        if (type == null) return false;
+        for (int attempt = 0; attempt < 16; attempt++)
+        {
+            bool seen = false, done = false;
+            dynamic shell = Activator.CreateInstance(type)!;
+            try
+            {
+                dynamic windows = shell.Windows();
+                int n = windows.Count;
+                for (int i = 0; i < n; i++)
+                {
+                    try
+                    {
+                        object? o = windows.Item(i);
+                        if (o is null) continue;
+                        dynamic w = o;
+                        dynamic doc = w.Document;
+                        if (!string.Equals((string)doc.Folder.Self.Path, dir, StringComparison.OrdinalIgnoreCase)) continue;
+                        seen = true;
+                        object? item = doc.Folder.ParseName(name);
+                        if (item is null) continue;
+                        // ParseName reads the disk, so the view may not list the file yet; then SelectItem quietly does nothing
+                        doc.SelectItem(item, 1 | 4 | 8 | 16); // select, deselect others, scroll into view, focus
+                        foreach (dynamic sel in doc.SelectedItems())
+                            if (string.Equals((string)sel.Path, path, StringComparison.OrdinalIgnoreCase)) done = true;
+                    }
+                    catch { }
+                }
+            }
+            catch (Exception ex) { App.Log("convert select: " + ex.Message); return false; }
+            finally { Marshal.FinalReleaseComObject(shell); }
+            if (done || !seen) return done;
+            Thread.Sleep(250);
+        }
+        return false;
+    });
+
     /// <summary>The one selected item of a folder view, if its name is the one that was clicked and it's a file.</summary>
     static string? Selected(dynamic view, string name)
     {

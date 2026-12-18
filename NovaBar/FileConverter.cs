@@ -175,15 +175,27 @@ internal static class FileConverter
         if (InUse(src))
             return new(false, "Couldn't convert", $"{name} is open in another app. Close it there, then try again.");
 
-        string work = Path.Combine(Path.GetTempPath(), "NovaBar-convert", Guid.NewGuid().ToString("N"));
-        string tmp = Path.Combine(work, Path.GetFileNameWithoutExtension(src) + target.Ext);
+        // so the new file can take the original's place exactly: its dates (Explorer sorted by date doesn't move it)
+        // and its desktop icon's spot
+        var created = File.GetCreationTimeUtc(src);
+        var modified = File.GetLastWriteTimeUtc(src);
+        Native.POINT? iconAt = null;
+        try { iconAt = await StaThread.Run(() => DesktopOrganizer.IconPosition(src)).ConfigureAwait(false); }
+        catch (Exception ex) { App.Log("convert icon spot: " + ex.Message); }
+
+        // Office still can't open a path longer than 259 characters, so the working copies get a short folder and a
+        // name cut to 60 characters (the converted file gets its full name back when it's put in place)
+        string work = Path.Combine(Path.GetTempPath(), "NovaBar-convert", Guid.NewGuid().ToString("N")[..8]);
+        string shortName = Path.GetFileNameWithoutExtension(src);
+        if (shortName.Length > 60) shortName = shortName[..60].TrimEnd(' ', '.');
+        string tmp = Path.Combine(work, shortName + target.Ext);
         try
         {
             Directory.CreateDirectory(work);
             var kind = Kinds[Path.GetExtension(src)];
             // Office works on a private copy: your file is never opened by it, and if Office has to be stopped, its
             // "this file caused a serious error" memory points at the throwaway copy, not at your file
-            string copy = Path.Combine(work, "in", Path.GetFileName(src));
+            string copy = Path.Combine(work, "in", shortName + Path.GetExtension(src));
             if (kind is Kind.Document or Kind.Pdf or Kind.Sheet or Kind.Slides)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
@@ -206,7 +218,13 @@ internal static class FileConverter
             // in place: the new file takes the original's spot, and the original goes to the Recycle Bin
             if (File.Exists(dest)) return new(false, "Couldn't convert", $"A file named {newName} appeared here meanwhile, so nothing was changed.");
             File.Move(tmp, dest);
+            try { File.SetCreationTimeUtc(dest, created); File.SetLastWriteTimeUtc(dest, modified); }
+            catch (Exception ex) { App.Log("convert dates: " + ex.Message); }
+            // a file moved in from elsewhere isn't always noticed by Explorer or the desktop; tell them it's there
+            SHChangeNotify(0x0002 /* SHCNE_CREATE */, 0x0005 /* SHCNF_PATHW */, dest, IntPtr.Zero);
+            Replaced?.Invoke(src, dest); // the drawer moves its groups and favorites over
             string? kept = Recycle(src);
+            _ = KeepPlaceAsync(dest, iconAt);
             return kept == null
                 ? new(true, $"Now {newName}", "The original is in the Recycle Bin if you need it back.", dest)
                 : new(true, $"Saved as {newName}", $"The original {name} is still here: {kept}", dest);
@@ -224,8 +242,32 @@ internal static class FileConverter
         }
     }
 
+    /// <summary>A file was converted: (original path, new path). Raised on a background thread.</summary>
+    public static event Action<string, string>? Replaced;
+
+    /// <summary>
+    /// Puts the new file's desktop icon where the original's was, and selects it in any Explorer window showing its
+    /// folder. Explorer and the desktop need a moment to list a new file, so this keeps trying for a few seconds.
+    /// </summary>
+    static async Task KeepPlaceAsync(string dest, Native.POINT? iconAt)
+    {
+        try
+        {
+            if (iconAt is { } pt)
+                for (int i = 0; i < 16; i++)
+                {
+                    await Task.Delay(250).ConfigureAwait(false);
+                    if (await StaThread.Run(() => DesktopOrganizer.PlaceIcon(dest, pt)).ConfigureAwait(false)) break;
+                }
+            await ShellFileAt.SelectInExplorerAsync(dest).ConfigureAwait(false);
+        }
+        catch (Exception ex) { App.Log("convert keep place: " + ex.Message); }
+    }
+
     static string Friendly(Exception ex)
     {
+        if (ex is COMException && ex.Message.Contains("couldn't find", StringComparison.OrdinalIgnoreCase))
+            return "Office couldn't open the file. Its name or folder may be too long: try a shorter name.";
         if (ex is COMException or System.Reflection.TargetInvocationException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
             return "The file couldn't be opened. It may be damaged or protected with a password.";
         if (ex is UnauthorizedAccessException) return "Windows didn't allow writing in that folder.";
@@ -262,6 +304,7 @@ internal static class FileConverter
     }
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHFileOperationW(ref SHFILEOPSTRUCT op);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern void SHChangeNotify(int eventId, uint flags, string item1, IntPtr item2);
 
     /// <summary>
     /// Sends the original to the Recycle Bin. On a drive without one, Windows itself asks before deleting it for good
