@@ -208,25 +208,10 @@ public partial class MainWindow : Window
         ((App)Application.Current).Quit();
     }
 
-    void SaveSettingsSnapshot()
+    async void SaveSettingsSnapshot()
     {
-        var w = _settings!;
-        var content = (FrameworkElement)w.Content;
-        content.Measure(new Size(w.ActualWidth, double.PositiveInfinity));
-        // render the whole scrollable page, not just the visible part
-        var body = (FrameworkElement)((System.Windows.Controls.ScrollViewer)content).Content;
-        body.Measure(new Size(w.ActualWidth - 40, double.PositiveInfinity));
-        body.Arrange(new Rect(body.DesiredSize));
-        var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(
-            (int)(body.DesiredSize.Width + 48), (int)(body.DesiredSize.Height + 40), 96, 96, PixelFormats.Pbgra32);
-        var bg = new DrawingVisual();
-        using (var dc = bg.RenderOpen())
-            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x11, 0x12, 0x15)), null, new Rect(0, 0, rtb.Width, rtb.Height));
-        rtb.Render(bg);
-        rtb.Render(body);
-        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
-        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
-        using (var fs = File.Create(App.SnapshotPath!)) enc.Save(fs);
+        // every page of Customize, whole (not just the visible part): the path given, then path.<page>.png
+        await _settings!.SaveSnapshotsAsync(App.SnapshotPath!);
         ((App)Application.Current).Quit();
     }
 
