@@ -159,6 +159,10 @@ public partial class SettingsWindow : Window
         bc.Children.Add(_girlToggle);
         _boyToggle = (CheckBox)Toggle("The brother walking on the dock (green cap, orange vest)", C.PetBoy, on => _main.SetPetOn("boy", on));
         bc.Children.Add(_boyToggle);
+        _claudeToggle = (CheckBox)Toggle("Claude walking on the dock (double-click it to open the Claude app)", C.PetClaude, on => _main.SetPetOn("claude", on));
+        bc.Children.Add(_claudeToggle);
+        _cageToggle = (CheckBox)Toggle("Pet cage in the bottom-left corner (drag or throw a pet in to lock it up)", C.PetCage, _main.SetCageOn);
+        bc.Children.Add(_cageToggle);
         bc.Children.Add(WeatherRow());
 
         // Footer
@@ -808,7 +812,7 @@ public partial class SettingsWindow : Window
         return panel;
     }
 
-    CheckBox? _petToggle, _girlToggle, _boyToggle;
+    CheckBox? _petToggle, _girlToggle, _boyToggle, _claudeToggle, _cageToggle;
 
     /// <summary>The wizard was turned off from its own menu or the dock's: keep the checkbox in step.</summary>
     public void RefreshPetToggle()
@@ -816,6 +820,8 @@ public partial class SettingsWindow : Window
         if (_petToggle != null) _petToggle.IsChecked = C.PetEnabled;
         if (_girlToggle != null) _girlToggle.IsChecked = C.PetGirl;
         if (_boyToggle != null) _boyToggle.IsChecked = C.PetBoy;
+        if (_claudeToggle != null) _claudeToggle.IsChecked = C.PetClaude;
+        if (_cageToggle != null) _cageToggle.IsChecked = C.PetCage;
     }
 
     static FrameworkElement Toggle(string label, bool value, Action<bool> onChange)

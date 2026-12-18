@@ -23,7 +23,9 @@ internal sealed partial class DockPet
             Cheer = null!, Read = null!, ReadTurn = null!, Yawn = null!, Dizzy = null!;
         public Point TrickSpark = new(double.NaN, double.NaN); // where the trick's sparkles burst from (cells)
         public bool HasOwl, CanFloat;
+        public bool OpensClaude;                               // Claude: a double-click opens the Claude app
         public double StarsTop = 9;                            // the dizzy stars' ring, in cells from the top
+        public double GrabRow = 9;                             // held here when dragged out of the cage (cells from the top)
 
         public BitmapSource[] All => new[] { Stand, Step, LiftL, LiftR, Blink, Cast, Held, Fly, Nap, Wave1, Wave2, Happy,
             HappyStep, Cheer, Read, ReadTurn, Yawn, Dizzy };
@@ -44,7 +46,7 @@ internal sealed partial class DockPet
     internal static Skin Boy => s_boy ??= BuildKid(BoyPalette, BoyBody, BoyLegs, "boy", "him", "Look through the spyglass", girl: false);
 
     /// <summary>Dev aid (sprite sheets): every frame of a pet, in <see cref="Skin.All"/> order.</summary>
-    internal static BitmapSource[] DebugFrames(string id) => (id switch { "girl" => Girl, "boy" => Boy, _ => Wizard }).All;
+    internal static BitmapSource[] DebugFrames(string id) => (id switch { "girl" => Girl, "boy" => Boy, "claude" => Claude, _ => Wizard }).All;
 
     static string Row(params (int x, string t)[] segs)
     {

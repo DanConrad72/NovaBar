@@ -91,6 +91,10 @@ public sealed class Config
     public bool PetGirl { get; set; } = true;
     /// <summary>The brother: the other kid.</summary>
     public bool PetBoy { get; set; } = true;
+    /// <summary>Claude, a little terracotta critter: double-click it to open the Claude app.</summary>
+    public bool PetClaude { get; set; } = true;
+    /// <summary>The pets' cage in the bottom-left corner. Off: no cage (and nobody locked in).</summary>
+    public bool PetCage { get; set; } = true;
     /// <summary>Older versions: one switch for both kids. Turned off there, both stay off.</summary>
     public bool PetKids { get; set; } = true;
 

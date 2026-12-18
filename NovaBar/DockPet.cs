@@ -483,12 +483,12 @@ internal sealed partial class DockPet : Window
     public void Start()
     {
         s_pets.Add(this);
-        _cage = s_cage ??= new Cage(this);
-        _caged = SavedCaged && _cage.Who == null; // still locked in from last time
+        if (_main.Cfg.PetCage) _cage = s_cage ??= new Cage(this);
+        _caged = SavedCaged && _cage is { Who: null }; // still locked in from last time
         if (_main.DockRectDip is not { } dock) { _hidden = true; _timer.Start(); return; }
-        _cage.PlaceBy(dock);
-        if (_caged) _cage.SetOccupied(this);
-        _cage.Show();
+        _cage?.PlaceBy(dock);
+        if (_caged) _cage!.SetOccupied(this);
+        _cage?.Show();
         if (_caged) { _mode = Mode.Stand; _timer.Interval = TimeSpan.FromSeconds(1); _timer.Start(); return; }
         _x = dock.Left + dock.Width * (0.2 + 0.6 * _rng.NextDouble());
         // the kids come out together, side by side
@@ -532,6 +532,28 @@ internal sealed partial class DockPet : Window
     // one cage for all the pets, holding one of them at a time
     static Cage? s_cage;
     static readonly List<DockPet> s_pets = new();
+
+    /// <summary>
+    /// Customize → Behavior's cage switch. Off: whoever is locked in jumps out onto the dock and the cage goes.
+    /// On: the cage is back in the bottom-left corner (empty).
+    /// </summary>
+    internal static void SetCage(bool on)
+    {
+        if (on == (s_cage != null) || s_pets.Count == 0) return;
+        if (on)
+        {
+            var host = s_pets[0];
+            var cage = s_cage = new Cage(host);
+            foreach (var p in s_pets) p._cage = cage;
+            if (host._main.DockRectDip is { } d && !host._hidden) { cage.PlaceBy(d); cage.Show(); }
+            return;
+        }
+        foreach (var p in s_pets.ToList()) if (p._caged) p.LetOut();
+        var old = s_cage!;
+        foreach (var p in s_pets) p._cage = null;
+        s_cage = null;
+        old.Close();
+    }
 
     /// <summary>The other kid (the sister for the brother and the other way round); null for the wizard.</summary>
     internal DockPet? Sibling;
@@ -799,14 +821,30 @@ internal sealed partial class DockPet : Window
     void Hoot()
     {
         Flutter();
+        Say("hoo!", Color.FromRgb(0xFF, 0xE8, 0xA8), 2);
+    }
+
+    /// <summary>Claude, double-clicked or asked from its menu: opens the Claude app, with a little "on it!".</summary>
+    void OpenClaude()
+    {
+        ClaudeDesktop.Open();
+        FaceCursor();
+        Say("on it!", Color.FromRgb(0xFF, 0xD8, 0xC2), ImgTop + _s.StarsTop * Px - 16);
+        if (_mode is Mode.Hop) _castAfterHop = true;
+        else if (_mode is not (Mode.Fall or Mode.Held)) SetMode(Mode.Cast);
+    }
+
+    /// <summary>A word or two beside the pet's head that floats for a moment and fades.</summary>
+    void Say(string text, Color color, double top)
+    {
         if (_hoot != null) _root.Children.Remove(_hoot);
         var hoot = _hoot = new TextBlock
         {
-            Text = "hoo!", FontSize = 10, FontWeight = FontWeights.Bold, IsHitTestVisible = false,
-            Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xE8, 0xA8)),
+            Text = text, FontSize = 10, FontWeight = FontWeights.Bold, IsHitTestVisible = false,
+            Foreground = new SolidColorBrush(color),
         };
         Canvas.SetLeft(hoot, WinW / 2 + (_dir > 0 ? 8 : -30));
-        Canvas.SetTop(hoot, 2);
+        Canvas.SetTop(hoot, top);
         _root.Children.Add(hoot);
         var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(900)) { BeginTime = TimeSpan.FromMilliseconds(300) };
         fade.Completed += (_, _) => { _root.Children.Remove(hoot); if (_hoot == hoot) _hoot = null; };
@@ -1141,6 +1179,12 @@ internal sealed partial class DockPet : Window
     void Pet_Down(object s, MouseButtonEventArgs e)
     {
         e.Handled = true;
+        if (e.ClickCount == 2 && _s.OpensClaude && !_dragged)
+        {
+            // Claude: a double-click opens the Claude app. The first click's hop carries on and ends in a cheer.
+            OpenClaude();
+            return;
+        }
         StopFrames();
         _grab = e.GetPosition(this);
         _downAt = MouseDip();
@@ -1300,7 +1344,7 @@ internal sealed partial class DockPet : Window
     internal void BeginDragFromCage(Point cursor)
     {
         if (!_caged) return;
-        _grab = new Point(WinW / 2, ImgTop + 9 * Px); // held by the collar
+        _grab = new Point(WinW / 2, ImgTop + _s.GrabRow * Px); // held by the collar (Claude: by the top of its head)
         _downAt = cursor;
         _dragged = true;
         _trail.Clear();
@@ -1319,6 +1363,7 @@ internal sealed partial class DockPet : Window
     internal bool OwlOn => _s.HasOwl && _main.Cfg.PetOwl;
     internal Skin Look => _s;
     internal void HideAllPets() => _main.HidePets();
+    internal void PutCageAway() => _main.SetCageOn(false);
 
     void StartFrames()
     {
@@ -1423,6 +1468,7 @@ internal sealed partial class DockPet : Window
             mi.Click += (_, _) => act();
             m.Items.Add(mi);
         }
+        if (_s.OpensClaude) { Add("Open Claude", OpenClaude); m.Items.Add(new Separator()); }
         Add(_s.Trick, () => SetMode(Mode.Cast));
         Add("Wave hello", () => { FaceCursor(); SetMode(Mode.Wave); });
         Add("Dance", () => SetMode(Mode.Dance));

@@ -151,6 +151,21 @@ internal sealed partial class DockPet
     static readonly BitmapSource CageBack = Draw(BuildCage(false, false)),
         CageFrontOpen = Draw(BuildCage(true, false)), CageFrontShut = Draw(BuildCage(true, true));
 
+    /// <summary>The empty cage as one picture (Customize shows it beside the cage switch).</summary>
+    internal static ImageSource CageIcon
+    {
+        get
+        {
+            var g = new DrawingGroup();
+            var r = new Rect(0, 0, CageArtW, CageArtH);
+            g.Children.Add(new ImageDrawing(CageBack, r));
+            g.Children.Add(new ImageDrawing(CageFrontOpen, r));
+            var img = new DrawingImage(g);
+            img.Freeze();
+            return img;
+        }
+    }
+
     /// <summary>
     /// The cage's own window, shared by all the pets, with whichever of them is locked in drawn inside (and the
     /// wizard's owl perched on the ring when it's him).
@@ -173,6 +188,9 @@ internal sealed partial class DockPet
         readonly Image _owl = new() { Width = OwlW * Px, Height = OwlH * Px, Source = OStand, Visibility = Visibility.Collapsed };
         readonly ScaleTransform _face = new(1, 1, SpriteW * Px / 2.0, 0);
         readonly Rectangle _glow = new() { Width = CageWinW, Height = CageWinH, Opacity = 0, IsHitTestVisible = false };
+        // the whole cage (and whoever is inside) is drawn smaller or larger so it's exactly as tall as the dock
+        readonly ScaleTransform _scale = new(1, 1);
+        double _k = 1;
         readonly DispatcherTimer _timer = new(DispatcherPriority.Background);
         readonly Random _rng = new();
         IntPtr _hwnd;
@@ -208,6 +226,7 @@ internal sealed partial class DockPet
             { Center = new Point(0.5, 0.62), GradientOrigin = new Point(0.5, 0.62), RadiusX = 0.55, RadiusY = 0.45 };
             RenderOptions.SetBitmapScalingMode(_shake, BitmapScalingMode.NearestNeighbor);
             _shake.RenderTransform = _shakeMove;
+            _root.RenderTransform = _scale;
             Place(_back, CageLeft, CageTop);
             Place(_wiz, WizLeft, WizTop);
             Place(_front, CageLeft, CageTop);
@@ -256,11 +275,13 @@ internal sealed partial class DockPet
 
         double ScreenLeft, ScreenTop;
 
-        /// <summary>Bottom-left corner of the screen, its base level with the bottom of the dock.</summary>
+        /// <summary>Bottom-left corner of the screen, as tall as the dock: its top level with the dock's top, its base with the dock's bottom.</summary>
         public void PlaceBy(Rect dock)
         {
+            double k = Math.Clamp(dock.Height / (CageH * Px), 0.3, 1.5);
+            if (Math.Abs(k - _k) > 0.002) Resize(k);
             ScreenLeft = 10;
-            ScreenTop = dock.Bottom - (CageTop + CageH * Px);
+            ScreenTop = dock.Bottom - (CageTop + CageH * Px) * _k;
             double dpi = Host.Dpi;
             int x = (int)Math.Round(ScreenLeft * dpi), y = (int)Math.Round(ScreenTop * dpi);
             if (_hwnd == IntPtr.Zero) { Left = ScreenLeft; Top = ScreenTop; return; }
@@ -270,14 +291,27 @@ internal sealed partial class DockPet
             SetWindowPos(_hwnd, new IntPtr(-1) /* HWND_TOPMOST */, x, y, 0, 0, 0x0001 /* NOSIZE */ | 0x0010 /* NOACTIVATE */);
         }
 
+        void Resize(double k)
+        {
+            _k = k;
+            _scale.ScaleX = _scale.ScaleY = k;
+            Width = CageWinW * k;
+            Height = CageWinH * k;
+            _wx = int.MinValue; // move it again at the new size
+            // pixel art stays crisp only at whole-pixel steps; anything in between is smoothed instead of jagged
+            double onScreen = k * Host.Dpi;
+            RenderOptions.SetBitmapScalingMode(_shake, Math.Abs(onScreen - Math.Round(onScreen)) < 0.02
+                ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.HighQuality);
+        }
+
         /// <summary>The cage body on screen (DIPs), a little generous so drops near it still count.</summary>
-        Rect Body => new(ScreenLeft + CageLeft - 14, ScreenTop + CageTop - 14, CageW * Px + 28, CageH * Px + 22);
+        Rect Body => new(ScreenLeft + CageLeft * _k - 14, ScreenTop + CageTop * _k - 14, CageW * Px * _k + 28, CageH * Px * _k + 22);
 
         /// <summary>A pet let go at <paramref name="p"/> goes in (only while the cage is empty).</summary>
         public bool Catches(Point p) => IsVisible && Who == null && Body.Contains(p);
 
         /// <summary>Where his boots go inside the cage (screen DIPs).</summary>
-        public Point FloorPoint => new(ScreenLeft + CageLeft + CageW * Px / 2.0, ScreenTop + CageTop + FloorRow * Px);
+        public Point FloorPoint => new(ScreenLeft + (CageLeft + CageW * Px / 2.0) * _k, ScreenTop + (CageTop + FloorRow * Px) * _k);
 
         /// <summary>"Drop him here": a warm glow while he's carried over the cage.</summary>
         public void SetGlow(bool on)
@@ -396,7 +430,7 @@ internal sealed partial class DockPet
         bool FaceCursor(bool near = false)
         {
             var c = Host.CursorDip();
-            double wx = ScreenLeft + WizLeft + _pace + SpriteW * Px / 2.0;
+            double wx = ScreenLeft + (WizLeft + _pace + SpriteW * Px / 2.0) * _k;
             if (near && (Math.Abs(c.X - wx) > 300 || Math.Abs(c.Y - ScreenTop) > 300 || Math.Abs(c.X - wx) < 6)) return false;
             Turn(c.X >= wx ? 1 : -1);
             return true;
@@ -455,6 +489,7 @@ internal sealed partial class DockPet
                 Add(_act == Act.Nap ? $"Wake {them} up" : $"Let {them} nap", () => Do(_act == Act.Nap ? Act.Idle : Act.Nap));
                 m.Items.Add(new Separator());
             }
+            Add(Who != null ? $"Put the cage away (lets {Who.Look.Them} out)" : "Put the cage away", Host.PutCageAway);
             Add("Hide the pets and the cage", Host.HideAllPets);
             Action close = () => m.IsOpen = false;
             m.Closed += (_, _) => OutsideClick.Stop(close);

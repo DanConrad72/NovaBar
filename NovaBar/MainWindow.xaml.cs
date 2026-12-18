@@ -1773,6 +1773,8 @@ public partial class MainWindow : Window
         AddCheck(m, "Little wizard on the dock", _cfg.PetEnabled, SetPetEnabled, save: false);
         AddCheck(m, "The sister on the dock", _cfg.PetGirl, on => SetPetOn(DockPet.Girl.Id, on), save: false);
         AddCheck(m, "The brother on the dock", _cfg.PetBoy, on => SetPetOn(DockPet.Boy.Id, on), save: false);
+        AddCheck(m, "Claude on the dock", _cfg.PetClaude, on => SetPetOn(DockPet.Claude.Id, on), save: false);
+        AddCheck(m, "Pet cage", _cfg.PetCage, SetCageOn, save: false);
         m.Items.Add(new Separator());
         AddItem(m, "Tidy desktop icons", () => ShowToast(DesktopOrganizer.Tidy(_cfg.DesktopRightSide), "Grouped by kind of app. Undo puts every icon back.", "Undo", () => ShowToast(DesktopOrganizer.Undo(), "", null, null)));
         if (DesktopOrganizer.CanUndo) AddItem(m, "Undo desktop tidy", () => ShowToast(DesktopOrganizer.Undo(), "", null, null));
@@ -1984,9 +1986,9 @@ public partial class MainWindow : Window
 
     // ───────────────────────────── the little wizard ─────────────────────────────
 
-    DockPet? _pet, _girl, _boy; // the wizard, and the two kids
+    DockPet? _pet, _girl, _boy, _claude; // the wizard, the two kids and Claude
 
-    IEnumerable<DockPet> Pets => new[] { _pet, _girl, _boy }.OfType<DockPet>();
+    IEnumerable<DockPet> Pets => new[] { _pet, _girl, _boy, _claude }.OfType<DockPet>();
 
     /// <summary>The dock's rounded bar on screen, in DIPs; null while the dock is hidden (full-screen app, screen off).</summary>
     public Rect? DockRectDip
@@ -2020,6 +2022,7 @@ public partial class MainWindow : Window
         Apply(ref _pet, can && _cfg.PetEnabled, DockPet.Wizard);
         Apply(ref _girl, can && _cfg.PetGirl, DockPet.Girl);
         Apply(ref _boy, can && _cfg.PetBoy, DockPet.Boy);
+        Apply(ref _claude, can && _cfg.PetClaude, DockPet.Claude);
         if (trim) Native.TrimMemory();
     }
 
@@ -2095,21 +2098,32 @@ public partial class MainWindow : Window
         _settings?.RefreshPetToggle();
     }
 
-    /// <summary>Turns one pet on or off: "wizard", "girl" or "boy".</summary>
+    /// <summary>Turns one pet on or off: "wizard", "girl", "boy" or "claude".</summary>
     public void SetPetOn(string id, bool on)
     {
         if (id == DockPet.Girl.Id) _cfg.PetGirl = on;
         else if (id == DockPet.Boy.Id) _cfg.PetBoy = on;
+        else if (id == DockPet.Claude.Id) _cfg.PetClaude = on;
         else _cfg.PetEnabled = on;
         ApplyPet();
         SaveConfig();
         _settings?.RefreshPetToggle();
     }
 
-    /// <summary>The cage's "hide": the wizard, the kids and the cage all go.</summary>
+    /// <summary>The pets' cage on or off (Customize → Behavior, the dock's menu, the cage's own menu).</summary>
+    public void SetCageOn(bool on)
+    {
+        _cfg.PetCage = on;
+        if (!on) _cfg.PetCagedWho = ""; // nobody stays locked in a cage that isn't there
+        DockPet.SetCage(on);
+        SaveConfig();
+        _settings?.RefreshPetToggle();
+    }
+
+    /// <summary>The cage's "hide": the wizard, the kids, Claude and the cage all go.</summary>
     public void HidePets()
     {
-        _cfg.PetEnabled = _cfg.PetGirl = _cfg.PetBoy = false;
+        _cfg.PetEnabled = _cfg.PetGirl = _cfg.PetBoy = _cfg.PetClaude = false;
         ApplyPet();
         SaveConfig();
         _settings?.RefreshPetToggle();
