@@ -31,7 +31,7 @@
     <Product>NovaBar</Product>
     <AssemblyTitle>NovaBar</AssemblyTitle>
     <Description>NovaBar smart dock</Description>
-    <Version>1.1.1</Version>
+    <Version>1.2.0</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
 
