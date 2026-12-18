@@ -152,6 +152,8 @@ internal sealed partial class PerfWindow
             ping.Children.Add(Stat("", "Ping to your router", _pingRouter, _pingRouterSub));
             ping.Children.Add(new Border { Background = CardLine, Margin = new Thickness(0, 4, 0, 4) }.Also(b => Grid.SetColumn(b, 1)));
             var net = Stat("", "Ping to the internet", _pingNet, _pingNetSub);
+            net.ToolTip = "How quickly the internet answers you. NovaBar pings 1.1.1.1, a free public server run by Cloudflare that's\n" +
+                          "always on and answers from a location near you, so it's a fair yardstick. Only a tiny ping is sent: nothing about you.";
             net.Margin = new Thickness(14, 0, 4, 0);
             Grid.SetColumn(net, 2);
             ping.Children.Add(net);
@@ -234,7 +236,7 @@ internal sealed partial class PerfWindow
             bool lazyRouter = router is { } rt && internet is { } it && rt > it;
             SetPing(_pingRouter, _pingRouterSub, router, 20, 150, (c.Gateway?.ToString() ?? "") + (lazyRouter ? "  ·  routers answer pings last" : ""));
             if (lazyRouter) _pingRouter.Foreground = Text;
-            SetPing(_pingNet, _pingNetSub, internet, 60, 150, "1.1.1.1 (Cloudflare)");
+            SetPing(_pingNet, _pingNetSub, internet, 60, 150, "Test server 1.1.1.1 (Cloudflare)");
 
             // devices: only on a private network
             if (devices == null)

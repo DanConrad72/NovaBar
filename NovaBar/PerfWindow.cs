@@ -29,7 +29,7 @@ internal sealed partial class PerfWindow : Window
         public double Benefit;
     }
 
-    const double W = 540, ListMax = 320;
+    const double W = 540, ListMax = 320, NetListMax = 600; // the Network tab has the whole window to itself
     const int History = 60;
 
     static readonly Brush Bg = Fz(0xFF, 0x1B, 0x1C, 0x20), Card = Fz(0xFF, 0x25, 0x27, 0x2C), CardLine = Fz(0x14, 0xFF, 0xFF, 0xFF),
@@ -71,6 +71,8 @@ internal sealed partial class PerfWindow : Window
     readonly Ellipse _statusDot = new() { Width = 7, Height = 7, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
     readonly Border _statusChip = new() { CornerRadius = new CornerRadius(10), Padding = new Thickness(9, 3, 10, 3), VerticalAlignment = VerticalAlignment.Center };
     readonly Ellipse _live = new() { Width = 6, Height = 6, Fill = Good, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock _title = new() { Text = "Performance", FontSize = 17, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 10, 0) };
+    UIElement _metersRow = null!, _tilesRow = null!; // CPU / memory and the three tiles: not on the Network tab
     // the two gauges
     readonly Meter _cpu = new("CPU"), _mem = new("Memory");
     readonly StorageCard _storage = new();
@@ -128,6 +130,7 @@ internal sealed partial class PerfWindow : Window
         Grid.SetColumn(_mem.Root, 2);
         meters.Children.Add(_mem.Root);
         root.Children.Add(meters);
+        _metersRow = meters;
         var tiles = new UniformGridLite { Margin = new Thickness(-4, 10, -4, 0) };
         foreach (var (tile, tip, tab) in new[]
                  {
@@ -147,6 +150,7 @@ internal sealed partial class PerfWindow : Window
             tiles.Children.Add(tile.Root);
         }
         root.Children.Add(tiles);
+        _tilesRow = tiles;
 
         root.Children.Add(Tabs());
         var summaryRow = new Grid();
@@ -264,7 +268,7 @@ internal sealed partial class PerfWindow : Window
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var left = new StackPanel();
         var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
-        titleRow.Children.Add(new TextBlock { Text = "Performance", FontSize = 17, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 10, 0) });
+        titleRow.Children.Add(_title);
         var chip = new StackPanel { Orientation = Orientation.Horizontal };
         chip.Children.Add(_statusDot);
         chip.Children.Add(_status);
@@ -309,6 +313,12 @@ internal sealed partial class PerfWindow : Window
     void SelectTab(Tab t)
     {
         _tab = t;
+        // the Network tab is about the network only: no CPU / memory meters, tiles or "Running smoothly" there
+        bool net = t == Tab.Network;
+        var perf = net ? Visibility.Collapsed : Visibility.Visible;
+        _metersRow.Visibility = _tilesRow.Visibility = _statusChip.Visibility = perf;
+        _title.Text = net ? "Network" : "Performance";
+        _listHost.MaxHeight = net ? NetListMax : ListMax; // (shortened again to fit the screen if it must)
         PaintTabs();
         _scroll.ScrollToTop();
         _storageScroll.ScrollToTop();
