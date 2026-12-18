@@ -221,6 +221,7 @@ internal sealed partial class DockPet
             Width = CageWinW;
             Height = CageWinH;
             Title = "NovaBar pet cage";
+            new WindowInteropHelper(this).Owner = new WindowInteropHelper(host._main).Handle; // above the dock, like the pets
 
             _glow.Fill = new RadialGradientBrush(Color.FromArgb(0x90, 0xFF, 0xD8, 0x6A), Color.FromArgb(0, 0xFF, 0xD8, 0x6A))
             { Center = new Point(0.5, 0.62), GradientOrigin = new Point(0.5, 0.62), RadiusX = 0.55, RadiusY = 0.45 };

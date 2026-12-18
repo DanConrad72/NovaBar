@@ -420,6 +420,9 @@ internal sealed partial class DockPet : Window
         Width = WinW;
         Height = WinH;
         Title = "NovaBar " + skin.Name;
+        // owned by the dock, so Windows always keeps the pet above it: both are always-on-top windows, and the dock
+        // (which resizes as icons grow under the mouse) could otherwise end up over a pet and take its clicks
+        new WindowInteropHelper(this).Owner = new WindowInteropHelper(main).Handle;
 
         RenderOptions.SetBitmapScalingMode(_body, BitmapScalingMode.NearestNeighbor); // crisp pixels
         var transforms = new TransformGroup();
@@ -513,6 +516,7 @@ internal sealed partial class DockPet : Window
     protected override void OnClosed(EventArgs e)
     {
         _timer.Stop();
+        _clickTimer?.Stop();
         _owlTimer?.Stop();
         StopFlight();
         _flyer?.Close();
@@ -1010,6 +1014,7 @@ internal sealed partial class DockPet : Window
             Width = OwlW * Px;
             Height = OwlH * Px;
             Title = "NovaBar owl";
+            new WindowInteropHelper(this).Owner = new WindowInteropHelper(pet._main).Handle; // above the dock, like the pets
             RenderOptions.SetBitmapScalingMode(_img, BitmapScalingMode.NearestNeighbor);
             _img.RenderTransform = _flip;
             _img.MouseLeftButtonDown += (_, e) => { e.Handled = true; pet.CallOwlHome(); };
@@ -1179,9 +1184,10 @@ internal sealed partial class DockPet : Window
     void Pet_Down(object s, MouseButtonEventArgs e)
     {
         e.Handled = true;
-        if (e.ClickCount == 2 && _s.OpensClaude && !_dragged)
+        if (_s.OpensClaude && _clickTimer is { IsEnabled: true } && (MouseDip() - _lastClickAt).Length < 12)
         {
-            // Claude: a double-click opens the Claude app. The first click's hop carries on and ends in a cheer.
+            // Claude: the second click of a double-click opens the Claude app (the first one's hop never started)
+            _clickTimer.Stop();
             OpenClaude();
             return;
         }
@@ -1235,9 +1241,21 @@ internal sealed partial class DockPet : Window
         if (_dragged && _cage != null && _cage.Catches(MouseDip())) { EnterCage(); return; }
         if (!_dragged)
         {
-            // a click: wake up, or hop and cast a spell
-            if (_mode == Mode.Nap) { SetMode(Mode.Stand, 600); return; }
-            if (_main.DockRectDip is { } d) Hop(new Point(_x, d.Top), new Point(_x, d.Top), castAfter: true);
+            if (_s.OpensClaude)
+            {
+                // Claude waits out the double-click time before hopping: if it hopped at once, it would jump out from
+                // under the cursor and the second click would miss it (or land somewhere else entirely)
+                _lastClickAt = MouseDip();
+                if (_clickTimer == null)
+                {
+                    _clickTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Math.Clamp(GetDoubleClickTime(), 200, 900)) };
+                    _clickTimer.Tick += (_, _) => { _clickTimer!.Stop(); Clicked(); };
+                }
+                _clickTimer.Stop();
+                _clickTimer.Start();
+                return;
+            }
+            Clicked();
             return;
         }
         // let go: it keeps the speed you threw it with, then falls
@@ -1256,6 +1274,18 @@ internal sealed partial class DockPet : Window
         SetFrame(_s.Fly);
         StartFrames();
     }
+
+    /// <summary>A single click: wake up, or hop and do the trick.</summary>
+    void Clicked()
+    {
+        if (_mode == Mode.Nap) { SetMode(Mode.Stand, 600); return; }
+        if (_main.DockRectDip is { } d && _mode is not (Mode.Held or Mode.Fall or Mode.Hop))
+            Hop(new Point(_x, d.Top), new Point(_x, d.Top), castAfter: true);
+    }
+
+    DispatcherTimer? _clickTimer; // Claude: a click waits this long for a second one
+    Point _lastClickAt;
+    [DllImport("user32.dll")] static extern uint GetDoubleClickTime();
 
     void Hop(Point from, Point to, bool castAfter)
     {
