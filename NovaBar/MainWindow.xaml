@@ -266,6 +266,34 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Network speed: download and upload right now -->
+                <Border x:Name="NetWidget" Style="{StaticResource Tile}" Padding="6,0,12,0"
+                        Tag="Network speed  ·  click for your connection, ping and devices"
+                        MouseLeftButtonUp="Net_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="40" Height="40" CornerRadius="11" Background="#F4F4F1">
+                            <TextBlock x:Name="NetSpeedGlyph" FontFamily="{StaticResource Icons}" Text="&#xE701;" FontSize="18" Foreground="#141416"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Grid Margin="10,0,0,0" VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="58"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="19"/>
+                                <RowDefinition Height="19"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE896;" FontSize="11" Foreground="#7FB2FF" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBlock x:Name="NetDown" Grid.Column="1" Style="{StaticResource Label}" Text="0 KB/s" HorizontalAlignment="Left"
+                                       Typography.NumeralAlignment="Tabular"/>
+                            <TextBlock Grid.Row="1" FontFamily="{StaticResource Icons}" Text="&#xE898;" FontSize="11" Foreground="#B48CFF" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBlock x:Name="NetUp" Grid.Row="1" Grid.Column="1" Style="{StaticResource Label}" Text="0 KB/s" HorizontalAlignment="Left"
+                                       Typography.NumeralAlignment="Tabular"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
                 <!-- Pinned + running apps -->
                 <ItemsControl x:Name="AppsList" Focusable="False">
                     <ItemsControl.ItemsPanel>

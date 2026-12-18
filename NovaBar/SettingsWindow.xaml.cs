@@ -393,7 +393,7 @@ public partial class SettingsWindow : Window
 
     static string WidgetGlyph(string id) => id switch
     {
-        "launcher" => "", "desktops" => "", "ai" => "", "system" => "", "apps" => "",
+        "launcher" => "", "desktops" => "", "ai" => "", "system" => "", "network" => "", "apps" => "",
         "media" => "", "schedule" => "", "battery" => "", "quick" => "", "tray" => "", "clock" => "",
         _ => "",
     };

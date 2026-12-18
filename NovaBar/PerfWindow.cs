@@ -12,14 +12,14 @@ namespace NovaBar;
 
 /// <summary>
 /// The Performance window, opened from the CPU / RAM widget: live CPU and memory with a minute of history, how full
-/// each drive is, the apps working your PC hardest, the apps running in the background, and smart suggestions of what
+/// each drive is, your network (speed, ping and the devices on it), the apps working your PC hardest, the apps running in the background, and smart suggestions of what
 /// to close to get speed back (with how much each would free). Windows' own processes and NovaBar are never offered
 /// for closing; "Close" asks the app to close (it can save your work), "End" force-quits after a confirming second click.
 /// It reads the system every 1.5 s only while it's open, on a background thread, and frees everything when closed.
 /// </summary>
-internal sealed class PerfWindow : Window
+internal sealed partial class PerfWindow : Window
 {
-    enum Tab { Suggestions, Heaviest, Background, Storage }
+    enum Tab { Suggestions, Heaviest, Background, Storage, Network }
 
     sealed class Suggestion
     {
@@ -29,7 +29,7 @@ internal sealed class PerfWindow : Window
         public double Benefit;
     }
 
-    const double W = 468, ListMax = 300;
+    const double W = 540, ListMax = 320;
     const int History = 60;
 
     static readonly Brush Bg = Fz(0xFF, 0x1B, 0x1C, 0x20), Card = Fz(0xFF, 0x25, 0x27, 0x2C), CardLine = Fz(0x14, 0xFF, 0xFF, 0xFF),
@@ -169,6 +169,9 @@ internal sealed class PerfWindow : Window
         _storageScroll = new ScrollViewer { Content = _storage.Root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Visibility = Visibility.Collapsed };
         _storageScroll.Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar), SlimScrollBar());
         _listHost.Children.Add(_storageScroll);
+        _netScroll = new ScrollViewer { Content = _net.Root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Visibility = Visibility.Collapsed };
+        _netScroll.Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar), SlimScrollBar());
+        _listHost.Children.Add(_netScroll);
         root.Children.Add(_listHost);
         root.Children.Add(_message);
         Content = root;
@@ -288,7 +291,7 @@ internal sealed class PerfWindow : Window
     {
         var bar = new Border { Background = Card, CornerRadius = new CornerRadius(10), Padding = new Thickness(3), Margin = new Thickness(0, 14, 0, 0) };
         var g = new UniformGridLite();
-        foreach (var t in new[] { Tab.Suggestions, Tab.Heaviest, Tab.Background, Tab.Storage })
+        foreach (var t in new[] { Tab.Suggestions, Tab.Heaviest, Tab.Background, Tab.Storage, Tab.Network })
         {
             var label = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
             var box = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(0, 6, 0, 6), Background = Brushes.Transparent, Cursor = Cursors.Hand, Child = label };
@@ -309,6 +312,8 @@ internal sealed class PerfWindow : Window
         PaintTabs();
         _scroll.ScrollToTop();
         _storageScroll.ScrollToTop();
+        _netScroll.ScrollToTop();
+        if (t == Tab.Network && IsLoaded) { _net.UpdateSpeed(); RefreshNetwork(); }
         Render();
     }
 
@@ -352,6 +357,11 @@ internal sealed class PerfWindow : Window
             Push(_memHist, snap.MemPct);
             UpdateHeader(snap);
             if (_drivesTick-- <= 0) RefreshDrives();
+            if (_tab == Tab.Network)
+            {
+                _net.UpdateSpeed();
+                if (_netTick-- <= 0) RefreshNetwork(); // connection, ping and devices every ~4.5 s
+            }
             Render();
             // a little pulse on the "live" dot with each reading
             _live.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.35, TimeSpan.FromMilliseconds(900)));
@@ -465,9 +475,11 @@ internal sealed class PerfWindow : Window
         _tabs[Tab.Heaviest].label.Text = "Heaviest";
         _tabs[Tab.Background].label.Text = $"Background ({background.Count})";
         _tabs[Tab.Storage].label.Text = _storage.NearlyFull ? $"Storage ({_storage.FullestPct:0%} full)" : "Storage";
-        bool storage = _tab == Tab.Storage;
-        _scroll.Visibility = storage ? Visibility.Collapsed : Visibility.Visible;
+        _tabs[Tab.Network].label.Text = "Network";
+        bool storage = _tab == Tab.Storage, network = _tab == Tab.Network;
+        _scroll.Visibility = storage || network ? Visibility.Collapsed : Visibility.Visible;
         _storageScroll.Visibility = storage ? Visibility.Visible : Visibility.Collapsed;
+        _netScroll.Visibility = network ? Visibility.Visible : Visibility.Collapsed;
 
         var items = new List<(PerfSampler.App app, Suggestion? sug)>();
         switch (_tab)
@@ -498,8 +510,11 @@ internal sealed class PerfWindow : Window
             case Tab.Storage:
                 SetSummary((_storage.Summary, Dim));
                 break;
+            case Tab.Network:
+                SetSummary((_net.Summary, _net.Tone));
+                break;
         }
-        _empty.Visibility = items.Count == 0 && !storage ? Visibility.Visible : Visibility.Collapsed;
+        _empty.Visibility = items.Count == 0 && !storage && !network ? Visibility.Visible : Visibility.Collapsed;
         if (_tab != Tab.Suggestions) _suggested = new();
         _closeAll.Visibility = _suggested.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         PaintCloseAll();

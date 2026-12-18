@@ -71,7 +71,7 @@ public partial class MainWindow : Window
         _tick.Tick += (_, _) => OnTick();
         // CPU / RAM meters: once a second, so they move in real time (two cheap kernel calls)
         _statsTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
-        _statsTimer.Tick += (_, _) => { if (!_fsHidden) UpdateStats(); };
+        _statsTimer.Tick += (_, _) => { if (!_fsHidden) { UpdateStats(); UpdateNet(); } };
         _refresh = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(300) };
         _refresh.Tick += (_, _) => { _refresh.Stop(); RefreshWindows(); };
         _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(14) };
@@ -373,6 +373,7 @@ public partial class MainWindow : Window
         "desktops" => DesktopsWidget,
         "ai" => AiWidget,
         "system" => SysWidget,
+        "network" => NetWidget,
         "apps" => AppsList,
         "media" => MediaWidget,
         "schedule" => EventWidget,
@@ -1194,6 +1195,19 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
+    /// Download and upload speed, once a second, only while the Network widget is on the dock or the Performance
+    /// window is open (its Network tab draws the same readings).
+    /// </summary>
+    void UpdateNet()
+    {
+        if (!_cfg.IsVisible("network") && _perf == null) { NetSpeed.Pause(); return; }
+        NetSpeed.Sample();
+        if (!_cfg.IsVisible("network")) return;
+        SetText(NetDown, NetSpeed.Format(NetSpeed.Down));
+        SetText(NetUp, NetSpeed.Format(NetSpeed.Up));
+    }
+
+    /// <summary>
     /// Moves a meter to pct with a short glide. The glide runs at a capped frame rate and only for visible
     /// changes, because every frame redraws the dock.
     /// </summary>
@@ -1346,6 +1360,7 @@ public partial class MainWindow : Window
         {
             var net = Connectivity.Network();
             _lastNet = net;
+            SetText(NetSpeedGlyph, net.Kind == NetKind.Ethernet ? "\uE839" : net.Kind == NetKind.Wifi ? "\uE701" : "\uEB5E");
             switch (net.Kind)
             {
                 case NetKind.Wifi:
@@ -1630,8 +1645,9 @@ public partial class MainWindow : Window
     PerfWindow? _perf;
 
     void Sys_Click(object s, MouseButtonEventArgs e) => TogglePerf();
+    void Net_Click(object s, MouseButtonEventArgs e) => TogglePerf(network: true);
 
-    void TogglePerf()
+    void TogglePerf(bool network = false)
     {
         if (_perf != null) { _perf.Close(); return; }
         TipPopup.IsOpen = false;
@@ -1646,7 +1662,9 @@ public partial class MainWindow : Window
             if (_perf == perf) _perf = null;
             Native.TrimMemory();
         };
-        var p = SysWidget.PointToScreen(new Point(SysWidget.ActualWidth / 2, 0));
+        if (network) { perf.ShowNetwork(); UpdateNet(); }
+        var from = network ? NetWidget : SysWidget;
+        var p = from.PointToScreen(new Point(from.ActualWidth / 2, 0));
         double top = DockRectDip?.Top ?? p.Y / _dpi;
         perf.ShowAbove(p.X / _dpi, top);
         OutsideClick.Watch(close); // a click anywhere else closes it (clicking the widget again toggles it)
@@ -1659,6 +1677,9 @@ public partial class MainWindow : Window
         perf.ShowAbove(SystemParameters.PrimaryScreenWidth / 2, SystemParameters.WorkArea.Bottom);
         perf.DebugTab(1);
         var shots = 0;
+        var speed = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; // the Network tab's graphs
+        speed.Tick += (_, _) => NetSpeed.Sample();
+        speed.Start();
         var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
         t.Tick += (_, _) =>
         {
@@ -1672,13 +1693,14 @@ public partial class MainWindow : Window
             rtb.Render(perf);
             var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
             enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
-            // heaviest, background, then suggestions (apps need a few seconds of readings before they're suggested)
-            string path = shots == 2 ? App.SnapshotPath! : System.IO.Path.ChangeExtension(App.SnapshotPath!, $".{(shots == 0 ? "heaviest" : "background")}.png");
+            // heaviest, background, network, then suggestions (apps need a few seconds of readings before they're suggested)
+            string path = shots == 3 ? App.SnapshotPath! : System.IO.Path.ChangeExtension(App.SnapshotPath!, $".{(shots == 0 ? "heaviest" : shots == 1 ? "background" : "network")}.png");
             using (var fs = File.Create(path)) enc.Save(fs);
             shots++;
             if (shots == 1) perf.DebugTab(2);
-            else if (shots == 2) perf.DebugTab(0);
-            else { t.Stop(); perf.Close(); ((App)Application.Current).Quit(); }
+            else if (shots == 2) perf.DebugTab(4);
+            else if (shots == 3) perf.DebugTab(0);
+            else { t.Stop(); speed.Stop(); perf.Close(); ((App)Application.Current).Quit(); }
         };
         t.Start();
     }

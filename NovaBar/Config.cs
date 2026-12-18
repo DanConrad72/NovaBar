@@ -35,6 +35,7 @@ public sealed class Config
         ("desktops", "Virtual desktops"),
         ("ai", "Claude usage"),
         ("system", "System monitor"),
+        ("network", "Network speed"),
         ("apps", "Apps"),
         ("media", "Now playing"),
         ("schedule", "Schedule"),
@@ -169,8 +170,10 @@ public sealed class Config
         {
             var id = AllWidgets[i].Id;
             if (seen.Contains(id)) continue;
-            // insert near its default position
-            int at = Math.Min(i, Widgets.Count);
+            // a new widget goes right after the one it follows by default (wherever you've moved that one),
+            // otherwise near its default position
+            int after = i > 0 ? Widgets.FindIndex(w => w.Id == AllWidgets[i - 1].Id) : -1;
+            int at = after >= 0 ? after + 1 : Math.Min(i, Widgets.Count);
             Widgets.Insert(at, new WidgetEntry { Id = id, Visible = true });
             seen.Add(id);
         }
