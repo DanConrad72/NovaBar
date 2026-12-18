@@ -46,7 +46,7 @@ internal static class Installer
             long sizeKb = Directory.GetFiles(InstallDir).Sum(f => new FileInfo(f).Length) / 1024;
             k.SetValue("DisplayName", "NovaBar");
             k.SetValue("DisplayIcon", InstalledExe);
-            k.SetValue("DisplayVersion", "1.0.0");
+            k.SetValue("DisplayVersion", typeof(Installer).Assembly.GetName().Version?.ToString(3) ?? "1.0.0"); // the <Version> in NovaBar.csproj
             k.SetValue("Publisher", "NovaBar");
             k.SetValue("InstallLocation", InstallDir);
             k.SetValue("UninstallString", $"\"{InstalledExe}\" --uninstall");
