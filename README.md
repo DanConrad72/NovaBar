@@ -9,7 +9,7 @@ NovaBar is installed in `%LOCALAPPDATA%\Programs\NovaBar`, and no admin rights a
 - an entry in **Settings → Apps → Installed apps**, so you can uninstall it like any app. There's also a button in Customize.
 
 ## Sharing NovaBar
-Send people `dist\NovaBar.exe` (about 1.2 MB), or `NovaBar.zip`, which also holds a short read-me for them. When they double-click it, NovaBar offers to install itself; *No* just runs it without installing.
+Send people `NovaBar.exe` (about 2.4 MB) from [Releases](https://github.com/DanConrad72/NovaBar/releases/latest) or your own `dist` folder, or `NovaBar.zip`, which also holds a short read-me for them. When they double-click it, NovaBar offers to install itself; *No* just runs it without installing.
 - **None of your data is in it.** Your settings, pinned apps, schedule, drawer groups, favorites and notes live in *your* `%APPDATA%\NovaBar` folder, never in the exe. Each person starts fresh: pinned apps are picked from the apps on their own PC, and the Claude usage widget starts hidden unless they use Claude Code.
 - They need the free **.NET 10 Desktop Runtime**. If it's missing, Windows says so and links to the download.
 - The exe isn't code-signed, so Windows SmartScreen may warn the first time: **More info → Run anyway**.
@@ -178,7 +178,7 @@ Everything is stored in `%APPDATA%\NovaBar\config.json`. You can still edit that
 - `NovaBar.exe --claude-renew-check out.txt`: run the Claude login renewal once and write which `claude` was used and what happened. It doesn't read your usage.
 
 ## Why it uses so little RAM and storage
-- Native WPF/.NET app with no Electron and no bundled browser: a single **1.2 MB** `NovaBar.exe`.
+- Native WPF/.NET app with no Electron and no bundled browser: a single **2.4 MB** `NovaBar.exe`.
 - *Now playing* talks to Windows' media controls directly over COM, instead of bundling and loading the 24 MB Windows SDK projection (which used to make the exe 25 MB).
 - Dates and numbers use Windows' own language support (NLS), so .NET doesn't load its separate ICU globalization library.
 - Software rendering, so no Direct3D device is created. The frosted-glass blur is drawn by Windows itself (DWM), not by NovaBar.
