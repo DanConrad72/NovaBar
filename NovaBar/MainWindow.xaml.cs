@@ -84,6 +84,14 @@ public partial class MainWindow : Window
             new[] { new CustomPopupPlacement(new Point((target.Width - popup.Width) / 2, -popup.Height - 9 * _dpi), PopupPrimaryAxis.None) };
         SliderFlyout.CustomPopupPlacementCallback = (popup, target, _) =>
             new[] { new CustomPopupPlacement(new Point((target.Width - popup.Width) / 2, -popup.Height - 12 * _dpi), PopupPrimaryAxis.None) };
+        BriBar.WheelStep = 5;
+        BriBar.UserChanged += pct => { BriValue.Text = $"{pct}%"; Brightness.Set(pct); UpdateQuick(full: false); };
+        VolBar.UserChanged += pct =>
+        {
+            Connectivity.SetVolume(pct); // also unmutes
+            UpdateQuick(full: false);
+            SyncSliders();
+        };
         ToastPopup.CustomPopupPlacementCallback = (popup, target, _) =>
             new[] { new CustomPopupPlacement(new Point(target.Width - popup.Width, -popup.Height - 10 * _dpi), PopupPrimaryAxis.None) };
 
@@ -1342,6 +1350,8 @@ public partial class MainWindow : Window
 
     static readonly Brush DimGlyph = Frozen(0x6A, 0x6E, 0x75), BrightGlyph = Frozen(0xF4, 0xF5, 0xF6);
     string _netTip = "", _btTip = "", _volTip = "";
+    NetStatus? _lastNet;
+    bool? _lastBt;
 
     /// <summary>Volume every 2 s; network + Bluetooth every 10 s (and instantly when the network changes).</summary>
     void UpdateQuick(bool full)
@@ -1350,6 +1360,7 @@ public partial class MainWindow : Window
         if (full)
         {
             var net = Connectivity.Network();
+            _lastNet = net;
             switch (net.Kind)
             {
                 case NetKind.Wifi:
@@ -1375,6 +1386,7 @@ public partial class MainWindow : Window
             }
 
             var bt = Connectivity.Bluetooth();
+            _lastBt = bt;
             BtGlyph.Visibility = bt == null ? Visibility.Collapsed : Visibility.Visible;
             BtGlyph.Foreground = bt == true ? BrightGlyph : DimGlyph;
             _btTip = bt == null ? "" : bt == true ? "Bluetooth on" : "Bluetooth off";
@@ -1405,7 +1417,6 @@ public partial class MainWindow : Window
 
     (int pct, bool muted)? _lastVolume;
     DateTime _flyoutClosedAt;
-    bool _syncingSliders;
 
     void Quick_Click(object s, MouseButtonEventArgs e)
     {
@@ -1452,36 +1463,37 @@ public partial class MainWindow : Window
     bool IsInFlyout(IntPtr root) =>
         SliderFlyout.Child != null && PresentationSource.FromVisual(SliderFlyout.Child) is HwndSource src && src.Handle == root;
 
+    static readonly Brush TileOn = Frozen(0x2F, 0x6F, 0xEA), TileOff = Frozen(0x3A, 0x3C, 0x42);
+
+    /// <summary>Brings the flyout up to date: the two levels, mute, and what the Wi-Fi and Bluetooth tiles say.</summary>
     void SyncSliders()
     {
-        _syncingSliders = true;
-        if (Brightness.Current >= 0) { BriSlider.Value = Brightness.Current; BriValue.Text = $"{Brightness.Current}%"; }
+        if (Brightness.Current >= 0) { BriBar.Value = Brightness.Current; BriValue.Text = $"{Brightness.Current}%"; }
         var v = Connectivity.Volume();
         if (v is { } vol)
         {
-            VolSlider.Value = vol.pct;
+            VolBar.Value = vol.pct;
+            VolBar.Muted = vol.muted;
             VolValue.Text = vol.muted ? "Muted" : $"{vol.pct}%";
             FlyVolGlyph.Text = VolGlyph.Text;
+            MuteButton.ToolTip = vol.muted ? "Unmute" : "Mute";
         }
-        _syncingSliders = false;
-    }
+        else { VolValue.Text = "No speakers"; VolBar.Value = 0; }
 
-    void BriSlider_Changed(object s, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (_syncingSliders) return;
-        int pct = (int)Math.Round(e.NewValue);
-        BriValue.Text = $"{pct}%";
-        Brightness.Set(pct);
-    }
-
-    void VolSlider_Changed(object s, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (_syncingSliders) return;
-        int pct = (int)Math.Round(e.NewValue);
-        Connectivity.SetVolume(pct);
-        VolValue.Text = $"{pct}%";
-        UpdateQuick(full: false);
-        FlyVolGlyph.Text = VolGlyph.Text;
+        if (_lastNet is { } net)
+        {
+            bool on = net.Kind != NetKind.None;
+            WifiDot.Background = on ? TileOn : TileOff;
+            WifiTileGlyph.Text = net.Kind == NetKind.Ethernet ? "\uE839" : on ? "\uE701" : "\uEB5E";
+            WifiSub.Text = net.Kind switch
+            {
+                NetKind.Wifi => net.Name.Length > 0 ? net.Name : "Connected",
+                NetKind.Ethernet => "Using a cable",
+                _ => net.WifiRadio == false ? "Off" : "Not connected",
+            };
+        }
+        BtDot.Background = _lastBt == true ? TileOn : TileOff;
+        BtSub.Text = _lastBt switch { true => "On", false => "Off", _ => "Not available" };
     }
 
     void Mute_Click(object s, MouseButtonEventArgs e)
@@ -1497,6 +1509,7 @@ public partial class MainWindow : Window
         if (((FrameworkElement)s).Tag is string target)
         {
             if (target == "quick") Native.TapKeys(Native.VK_LWIN, (byte)'A');
+            else if (target == "output") Native.TapKeys(Native.VK_LWIN, 0x11 /* Ctrl */, (byte)'V'); // Windows' sound output picker
             else Shell(target);
         }
     }

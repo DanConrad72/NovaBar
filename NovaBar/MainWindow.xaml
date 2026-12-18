@@ -1,6 +1,7 @@
 <Window x:Class="NovaBar.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:NovaBar"
         Title="NovaBar" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ShowInTaskbar="False" Topmost="True" ResizeMode="NoResize" SizeToContent="WidthAndHeight"
         WindowStartupLocation="Manual" Left="-20000" Top="-20000" ShowActivated="False"
@@ -56,6 +57,67 @@
                     <Setter Property="Background" Value="#30FFFFFF"/>
                 </Trigger>
             </Style.Triggers>
+        </Style>
+
+        <!-- brightness / volume flyout -->
+        <Style x:Key="FlyLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="6,0,0,0"/>
+        </Style>
+        <Style x:Key="FlyValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#C5C8CE"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
+        </Style>
+        <Style x:Key="FlyIcon" TargetType="Border">
+            <Setter Property="Width" Value="28"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style x:Key="FlyIconButton" TargetType="Border" BasedOn="{StaticResource FlyIcon}">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#24FFFFFF"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="FlyTile" TargetType="Border">
+            <Setter Property="Background" Value="#10FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#12FFFFFF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="14"/>
+            <Setter Property="Padding" Value="9,8,8,8"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#20FFFFFF"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="FlyDot" TargetType="Border">
+            <Setter Property="Width" Value="30"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="CornerRadius" Value="15"/>
+            <Setter Property="Background" Value="#22FFFFFF"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="FlyTileTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+        <Style x:Key="FlyTileSub" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="Foreground" Value="#9DA1A8"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="Margin" Value="0,1,0,0"/>
         </Style>
 
         <Style x:Key="Small" TargetType="TextBlock">
@@ -368,58 +430,121 @@
             </Border>
         </Popup>
 
-        <!-- Brightness + volume flyout -->
-        <Popup x:Name="SliderFlyout" AllowsTransparency="True" Placement="Custom" StaysOpen="True"
+        <!-- Brightness + volume flyout: level bars, then shortcut tiles that show what's on -->
+        <Popup x:Name="SliderFlyout" AllowsTransparency="True" Placement="Custom" StaysOpen="True" PopupAnimation="Fade"
                PlacementTarget="{Binding ElementName=QuickWidget}" Closed="SliderFlyout_Closed">
-            <Border Width="310" CornerRadius="18" Padding="16,14,16,14" BorderThickness="1" BorderBrush="#30FFFFFF"
+            <Border Width="320" CornerRadius="20" Padding="16,14,16,12" BorderThickness="1" BorderBrush="#30FFFFFF"
                     TextBlock.Foreground="#F4F5F6">
                 <Border.Background>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="#F7202126" Offset="0"/>
-                        <GradientStop Color="#F7111215" Offset="1"/>
+                        <GradientStop Color="#F8232429" Offset="0"/>
+                        <GradientStop Color="#F8121316" Offset="1"/>
                     </LinearGradientBrush>
                 </Border.Background>
                 <StackPanel>
-                    <Grid x:Name="BriRow" Margin="0,0,0,8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="34"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="42"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE706;" FontSize="16" VerticalAlignment="Center"/>
-                        <Slider x:Name="BriSlider" Grid.Column="1" Minimum="0" Maximum="100" VerticalAlignment="Center"
-                                SmallChange="1" LargeChange="10" ValueChanged="BriSlider_Changed"/>
-                        <TextBlock x:Name="BriValue" Grid.Column="2" TextAlignment="Right" VerticalAlignment="Center"
-                                   FontSize="12" Foreground="#C5C8CE" Text="–"/>
-                    </Grid>
+                    <!-- Brightness (only on screens that can be dimmed from Windows) -->
+                    <StackPanel x:Name="BriRow" Margin="0,0,0,14">
+                        <Grid Margin="0,0,0,7">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Style="{StaticResource FlyIcon}">
+                                    <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE706;" FontSize="16"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Text="Brightness" Style="{StaticResource FlyLabel}"/>
+                            </StackPanel>
+                            <TextBlock x:Name="BriValue" Text="–" Style="{StaticResource FlyValue}"/>
+                        </Grid>
+                        <local:LevelBar x:Name="BriBar"/>
+                    </StackPanel>
+
+                    <!-- Volume: the speaker mutes / unmutes -->
+                    <StackPanel>
+                        <Grid Margin="0,0,0,7">
+                            <StackPanel Orientation="Horizontal">
+                                <Border x:Name="MuteButton" Style="{StaticResource FlyIconButton}" MouseLeftButtonUp="Mute_Click" ToolTip="Mute">
+                                    <TextBlock x:Name="FlyVolGlyph" FontFamily="{StaticResource Icons}" Text="&#xE995;" FontSize="16"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Text="Volume" Style="{StaticResource FlyLabel}"/>
+                            </StackPanel>
+                            <TextBlock x:Name="VolValue" Text="–" Style="{StaticResource FlyValue}"/>
+                        </Grid>
+                        <local:LevelBar x:Name="VolBar"/>
+                    </StackPanel>
+
+                    <Border Height="1" Background="#14FFFFFF" Margin="0,16,0,12"/>
+
+                    <!-- Shortcuts, each showing its state -->
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="34"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="42"/>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition/>
                         </Grid.ColumnDefinitions>
-                        <Border Background="Transparent" MouseLeftButtonUp="Mute_Click" ToolTip="Mute / unmute" HorizontalAlignment="Left">
-                            <TextBlock x:Name="FlyVolGlyph" FontFamily="{StaticResource Icons}" Text="&#xE995;" FontSize="16" VerticalAlignment="Center"/>
+                        <Grid.RowDefinitions>
+                            <RowDefinition/>
+                            <RowDefinition Height="8"/>
+                            <RowDefinition/>
+                        </Grid.RowDefinitions>
+                        <Border Style="{StaticResource FlyTile}" Tag="ms-availablenetworks:" MouseLeftButtonUp="FlyoutLink_Click" ToolTip="Choose a Wi-Fi network">
+                            <DockPanel>
+                                <Border x:Name="WifiDot" Style="{StaticResource FlyDot}">
+                                    <TextBlock x:Name="WifiTileGlyph" FontFamily="{StaticResource Icons}" Text="&#xE701;" FontSize="14"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel Margin="9,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Wi-Fi" Style="{StaticResource FlyTileTitle}"/>
+                                    <TextBlock x:Name="WifiSub" Text="–" Style="{StaticResource FlyTileSub}"/>
+                                </StackPanel>
+                            </DockPanel>
                         </Border>
-                        <Slider x:Name="VolSlider" Grid.Column="1" Minimum="0" Maximum="100" VerticalAlignment="Center"
-                                SmallChange="1" LargeChange="10" ValueChanged="VolSlider_Changed"/>
-                        <TextBlock x:Name="VolValue" Grid.Column="2" TextAlignment="Right" VerticalAlignment="Center"
-                                   FontSize="12" Foreground="#C5C8CE" Text="–"/>
+                        <Border Grid.Column="2" Style="{StaticResource FlyTile}" Tag="ms-settings:bluetooth" MouseLeftButtonUp="FlyoutLink_Click" ToolTip="Bluetooth &amp; devices">
+                            <DockPanel>
+                                <Border x:Name="BtDot" Style="{StaticResource FlyDot}">
+                                    <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE702;" FontSize="14"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel Margin="9,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Bluetooth" Style="{StaticResource FlyTileTitle}"/>
+                                    <TextBlock x:Name="BtSub" Text="–" Style="{StaticResource FlyTileSub}"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <Border Grid.Row="2" Style="{StaticResource FlyTile}" Tag="output" MouseLeftButtonUp="FlyoutLink_Click" ToolTip="Choose where sound plays  ·  Win+Ctrl+V">
+                            <DockPanel>
+                                <Border Style="{StaticResource FlyDot}">
+                                    <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE7F5;" FontSize="14"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel Margin="9,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Sound output" Style="{StaticResource FlyTileTitle}"/>
+                                    <TextBlock Text="Choose a device" Style="{StaticResource FlyTileSub}"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <Border Grid.Row="2" Grid.Column="2" Style="{StaticResource FlyTile}" Tag="ms-settings:apps-volume" MouseLeftButtonUp="FlyoutLink_Click" ToolTip="Volume mixer">
+                            <DockPanel>
+                                <Border Style="{StaticResource FlyDot}">
+                                    <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE9E9;" FontSize="14"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel Margin="9,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Mixer" Style="{StaticResource FlyTileTitle}"/>
+                                    <TextBlock Text="Volume per app" Style="{StaticResource FlyTileSub}"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
                     </Grid>
-                    <WrapPanel Margin="0,14,0,0">
-                        <Border Style="{StaticResource Pill}" Tag="ms-availablenetworks:" MouseLeftButtonUp="FlyoutLink_Click">
-                            <TextBlock Text="Wi-Fi" FontSize="12"/>
-                        </Border>
-                        <Border Style="{StaticResource Pill}" Tag="ms-settings:bluetooth" MouseLeftButtonUp="FlyoutLink_Click">
-                            <TextBlock Text="Bluetooth" FontSize="12"/>
-                        </Border>
-                        <Border Style="{StaticResource Pill}" Tag="ms-settings:apps-volume" MouseLeftButtonUp="FlyoutLink_Click">
-                            <TextBlock Text="Mixer" FontSize="12"/>
-                        </Border>
-                        <Border Style="{StaticResource Pill}" Tag="quick" MouseLeftButtonUp="FlyoutLink_Click">
-                            <TextBlock Text="Quick Settings" FontSize="12"/>
-                        </Border>
-                    </WrapPanel>
+
+                    <!-- everything else -->
+                    <Border Style="{StaticResource FlyIconButton}" Width="Auto" Height="Auto" Padding="10,5,8,5" Margin="0,10,-6,0"
+                            HorizontalAlignment="Right" Tag="quick" MouseLeftButtonUp="FlyoutLink_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="All Quick Settings" FontSize="12" Foreground="#C5C8CE" VerticalAlignment="Center"/>
+                            <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE76C;" FontSize="10" Foreground="#C5C8CE"
+                                       VerticalAlignment="Center" Margin="6,1,0,0"/>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </Border>
         </Popup>
